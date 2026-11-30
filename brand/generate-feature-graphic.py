@@ -6,8 +6,10 @@ The picture is Commerce's architecture: six event-driven services around Kafka, 
 only through events. One bad event is diverted to the dead-letter topic instead of
 blocking its partition. Three cards call out real behaviour from docs/architecture.md.
 
-Palette is the storefront's (web/storefront/src/styles.css); the type is Inter, vendored
-in brand/fonts/ under the OFL, as in Bastion.
+Palette is emerald on a deep green-black, chosen to stand apart on the Projects page,
+where Bastion, Ndurance, Ptolemy and Rolehike are blue and kindjams is amber. (The
+storefront itself shares Bastion's blue, so the card does not follow it.) The type is
+Inter, vendored in brand/fonts/ under the OFL, as in Bastion.
 
 Needs Pillow (pip install pillow).
 
@@ -26,17 +28,17 @@ FONT_REG = os.path.join(FONTS, "Inter-Regular.ttf")
 FONT_SEMI = os.path.join(FONTS, "Inter-SemiBold.ttf")
 FONT_XB = os.path.join(FONTS, "Inter-ExtraBold.ttf")
 
-BG_TOP = (17, 23, 36)
-BG_BOT = (9, 12, 20)
-SURFACE = (26, 32, 48)
-SURFACE2 = (35, 43, 64)
-BORDER = (46, 58, 80)
-TEXT = (232, 236, 244)
-DIM = (154, 165, 187)
-ACCENT = (79, 140, 255)
-ACCENT_HI = (107, 160, 255)
-DANGER = (229, 83, 75)
-SUCCESS = (63, 178, 127)
+BG_TOP = (13, 28, 23)
+BG_BOT = (6, 14, 11)
+SURFACE = (18, 38, 31)
+SURFACE2 = (26, 52, 43)
+BORDER = (40, 76, 63)
+TEXT = (230, 243, 237)
+DIM = (146, 178, 164)
+ACCENT = (46, 204, 135)
+ACCENT_HI = (108, 228, 172)
+DANGER = (240, 96, 80)
+SUCCESS = ACCENT
 
 SS = 2
 W, H = 1920, 1080
