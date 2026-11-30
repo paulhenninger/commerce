@@ -176,6 +176,8 @@ commerce/
 │                        verify-clean-deployments.sh, verify-stack.sh
 ├── docs/                architecture.md, decisions.md, implementation-plan.md,
 │                        operations.md, design-review.md, identity/
+├── brand/               generate-feature-graphic.py (the Third Stone site's
+│                        project card), fonts/ (Inter, OFL)
 └── .github/             workflows/ (ci, security, codeql, cd), dependabot.yml
 ```
 
