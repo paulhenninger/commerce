@@ -13,7 +13,7 @@ RUN npm run build
 # nginx built to run as an ordinary user (uid 101) on port 8080, on its stable
 # branch (even minor: 1.30, 1.32 …); Dependabot proposes only patches here.
 # Alpine's security fixes are applied as root, the only step that is.
-FROM nginx/nginx-unprivileged:1.30.8-alpine@sha256:637c35e46af7bc0dd3d3bcf7162e004e13ab3b370fde7cd416e2ac410b5a985a
+FROM nginx/nginx-unprivileged:1.30.8-alpine@sha256:00dd7b9d89a7683b2681184cbaa9535aa98d93d3a138ddd9ad323a16f000e35c
 USER root
 RUN apk upgrade --no-cache && mkdir -p /etc/nginx/upstreams /etc/nginx/routes
 # Rate limits are fixed when the image is built: generous defaults that a
