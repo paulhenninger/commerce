@@ -25,6 +25,9 @@ import java.util.Optional;
  */
 @Service
 public class BillingService {
+    private static final String ORDER_ID = "orderId";
+    private static final String OUTCOME = "outcome";
+
 
     private static final Logger log = LoggerFactory.getLogger(BillingService.class);
 
@@ -70,14 +73,14 @@ public class BillingService {
 
     void recordCharge(OrderEvents.PaymentRequested request, ChargeDecision decision) {
         String reason = switch (decision) {
-            case ChargeDecision.AlreadyHandled ignored -> {
+            case ChargeDecision.AlreadyHandled _ -> {
                 EventContext.ignored("payment exists");
                 yield null;
             }
-            case ChargeDecision.Expired expired -> BillingEvents.REASON_EXPIRED;
-            case ChargeDecision.Called(PaymentGatewayClient.ChargeResult.Approved approved) -> null;
-            case ChargeDecision.Called(PaymentGatewayClient.ChargeResult.Declined declined) -> BillingEvents.REASON_DECLINED;
-            case ChargeDecision.Called(PaymentGatewayClient.ChargeResult.Unavailable unavailable) ->
+            case ChargeDecision.Expired _ -> BillingEvents.REASON_EXPIRED;
+            case ChargeDecision.Called(PaymentGatewayClient.ChargeResult.Approved _) -> null;
+            case ChargeDecision.Called(PaymentGatewayClient.ChargeResult.Declined _) -> BillingEvents.REASON_DECLINED;
+            case ChargeDecision.Called(PaymentGatewayClient.ChargeResult.Unavailable _) ->
                     BillingEvents.REASON_UNAVAILABLE;
         };
         if (decision instanceof ChargeDecision.AlreadyHandled) {
@@ -87,11 +90,11 @@ public class BillingService {
         String providerRef = decision instanceof ChargeDecision.Called(PaymentGatewayClient.ChargeResult.Approved a)
                 ? a.providerRef() : null;
         String status = providerRef != null ? "AUTHORIZED" : "FAILED";
-        if (payments.insert(id, request.orderId(), request.userId(), request.amountCents(), request.currency(), status,
-                providerRef, reason) == 0) {
+        if (payments.insert(new PaymentRepository.NewPayment(id, request.orderId(), request.userId(),
+                request.amountCents(), request.currency(), status, providerRef, reason)) == 0) {
             // Cannot happen in order (one partition, one consumer per order) — but
             // if it does, money may have moved with no record: shout.
-            log.atError().addKeyValue("orderId", request.orderId()).addKeyValue("providerRef", providerRef)
+            log.atError().addKeyValue(ORDER_ID, request.orderId()).addKeyValue("providerRef", providerRef)
                     .log("A payment row appeared while charging; check the provider for an unrecorded charge");
             EventContext.ignored("payment exists");
             return;
@@ -103,9 +106,9 @@ public class BillingService {
             outbox.append(Topics.BILLING, BillingEvents.FAILED, request.orderId(),
                     new BillingEvents.Failed(request.orderId(), reason));
         }
-        Counter.builder("commerce.payments").tag("outcome", providerRef != null ? "authorized" : reason)
+        Counter.builder("commerce.payments").tag(OUTCOME, providerRef != null ? "authorized" : reason)
                 .register(registry).increment();
-        log.atInfo().addKeyValue("orderId", request.orderId()).addKeyValue("outcome", status)
+        log.atInfo().addKeyValue(ORDER_ID, request.orderId()).addKeyValue(OUTCOME, status)
                 .addKeyValue("reason", reason).log("Payment recorded");
     }
 
@@ -121,12 +124,12 @@ public class BillingService {
      */
     void requestRefund(String orderId, long userId, long amountCents, String currency, boolean cancellation) {
         if (payments.requestRefund(orderId) == 1) {
-            log.atInfo().addKeyValue("orderId", orderId).log("Refund queued");
+            log.atInfo().addKeyValue(ORDER_ID, orderId).log("Refund queued");
             return;
         }
         if (payments.findByOrder(orderId).isEmpty()) {
-            if (cancellation && payments.insert(Ids.next(), orderId, userId, amountCents, currency, "CANCELLED",
-                    null, null) == 1) {
+            if (cancellation && payments.insert(new PaymentRepository.NewPayment(Ids.next(), orderId, userId,
+                    amountCents, currency, "CANCELLED", null, null)) == 1) {
                 return;
             }
             EventContext.ignored("no payment");
@@ -142,8 +145,8 @@ public class BillingService {
         }
         outbox.append(Topics.BILLING, BillingEvents.REFUNDED, p.orderId(),
                 new BillingEvents.Refunded(p.orderId(), p.id(), p.amountCents(), p.currency()));
-        Counter.builder("commerce.payments").tag("outcome", "refunded").register(registry).increment();
-        log.atInfo().addKeyValue("orderId", p.orderId()).log("Payment refunded");
+        Counter.builder("commerce.payments").tag(OUTCOME, "refunded").register(registry).increment();
+        log.atInfo().addKeyValue(ORDER_ID, p.orderId()).log("Payment refunded");
     }
 
     public java.util.List<Payment> search(String orderId, Instant from, Instant to) {

@@ -22,6 +22,10 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @Component
 class OrderMetrics {
+    private static final String REASON = "reason";
+    private static final String OUTCOME = "outcome";
+    private static final String ORDERS_METRIC = "commerce.orders";
+
 
     private final MeterRegistry registry;
     private final OrderRepository orders;
@@ -46,28 +50,28 @@ class OrderMetrics {
     }
 
     void placed() {
-        Counter.builder("commerce.orders").tag("outcome", "placed").tag("reason", "none").register(registry).increment();
+        Counter.builder(ORDERS_METRIC).tag(OUTCOME, "placed").tag(REASON, "none").register(registry).increment();
     }
 
     /** An order reached CONFIRMED or CANCELLED: how long it took from placement. */
     void settled(OrderRow order, String outcome, String reason) {
-        Counter.builder("commerce.orders").tag("outcome", outcome.toLowerCase())
-                .tag("reason", reason == null ? "none" : reason).register(registry).increment();
-        Timer.builder("commerce.order.saga").tag("outcome", outcome).publishPercentileHistogram()
+        Counter.builder(ORDERS_METRIC).tag(OUTCOME, outcome.toLowerCase())
+                .tag(REASON, reason == null ? "none" : reason).register(registry).increment();
+        Timer.builder("commerce.order.saga").tag(OUTCOME, outcome).publishPercentileHistogram()
                 .register(registry).record(Duration.between(order.createdAt(), Instant.now()));
     }
 
     /** A later step of an order's life: returned, refunded. */
     void reached(String outcome) {
-        Counter.builder("commerce.orders").tag("outcome", outcome).tag("reason", "none").register(registry).increment();
+        Counter.builder(ORDERS_METRIC).tag(OUTCOME, outcome).tag(REASON, "none").register(registry).increment();
     }
 
     void revenue(long cents, String currency) {
-        Counter.builder("commerce.revenue.cents").tag("currency", currency).register(registry).increment(cents);
+        Counter.builder("commerce.revenue.cents").tag("currency", currency).register(registry).increment((double) cents);
     }
 
     void refund(long cents, String currency) {
-        Counter.builder("commerce.refunds.cents").tag("currency", currency).register(registry).increment(cents);
+        Counter.builder("commerce.refunds.cents").tag("currency", currency).register(registry).increment((double) cents);
     }
 
     @Scheduled(fixedDelay = 2000)

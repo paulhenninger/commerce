@@ -69,7 +69,7 @@ class ShipmentWorker {
             for (var call : calls) {
                 try {
                     call.get();
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     return;
                 } catch (java.util.concurrent.ExecutionException e) {

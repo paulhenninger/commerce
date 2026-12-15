@@ -10,6 +10,8 @@ import java.util.Map;
 /** The testkit: the switches, the simulated shoppers and the chaos lab — an experiment's traffic and injected faults. */
 @Component
 class Testkit {
+    private static final String ACTORS_PATH = "/actors";
+
 
     static final Map<String, Object> STANDARD_LOAD = Map.of("count", 20, "ordersPerMinute", 60, "cancelRate", 0.1,
             "returnRate", 0.1, "declineRate", 0.05, "outOfStockRate", 0.02);
@@ -49,18 +51,18 @@ class Testkit {
     }
 
     String startActor(String kind, String type, String topic, double rate) {
-        JsonNode view = rest.post().uri("/actors")
+        JsonNode view = rest.post().uri(ACTORS_PATH)
                 .body(Map.of("kind", kind, "type", type, "topic", topic, "ratePerSecond", rate))
                 .retrieve().body(JsonNode.class);
         return view == null ? null : view.path("id").asString();
     }
 
     JsonNode actors() {
-        return rest.get().uri("/actors").retrieve().body(JsonNode.class);
+        return rest.get().uri(ACTORS_PATH).retrieve().body(JsonNode.class);
     }
 
     void stopAllActors() {
-        rest.delete().uri("/actors").retrieve().toBodilessEntity();
+        rest.delete().uri(ACTORS_PATH).retrieve().toBodilessEntity();
     }
 
     void fault(String target, boolean outage, int latencyMs, double errorRate) {

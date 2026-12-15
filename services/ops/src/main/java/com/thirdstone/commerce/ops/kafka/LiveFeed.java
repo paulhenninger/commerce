@@ -90,53 +90,73 @@ public class LiveFeed implements SmartLifecycle {
 
     private void run() {
         while (running) {
-            try (Consumer<String, byte[]> consumer = consumers.createConsumer(null, "ops-live")) {
-                List<TopicPartition> partitions = new ArrayList<>();
-                for (String topic : KafkaInspector.allTopics()) {
-                    consumer.partitionsFor(topic, Duration.ofSeconds(10))
-                            .forEach(p -> partitions.add(new TopicPartition(topic, p.partition())));
-                }
-                consumer.assign(partitions);
-                consumer.seekToEnd(partitions);
-                long nextTick = System.currentTimeMillis() + 1000;
-                Map<String, Integer> counts = new TreeMap<>();
-                List<LiveEvent> fresh = new ArrayList<>();
-                while (running) {
-                    for (ConsumerRecord<String, byte[]> r : consumer.poll(Duration.ofMillis(250))) {
-                        LiveEvent event = toEvent(r);
-                        counts.merge(event.type(), 1, Integer::sum);
-                        if (fresh.size() < 50) {
-                            fresh.add(event);
-                        }
-                        synchronized (recent) {
-                            recent.addFirst(event);
-                            while (recent.size() > 200) {
-                                recent.removeLast();
-                            }
-                        }
-                    }
-                    if (System.currentTimeMillis() >= nextTick) {
-                        Tick tick = new Tick(Instant.now(), Map.copyOf(counts), List.copyOf(fresh));
-                        clients.forEach(c -> send(c, tick));
-                        counts.clear();
-                        fresh.clear();
-                        nextTick += 1000;
-                    }
-                }
-            } catch (org.apache.kafka.common.errors.InterruptException e) {
+            try {
+                stream();
+            } catch (org.apache.kafka.common.errors.InterruptException _) {
                 return;
             } catch (RuntimeException e) {
-                if (!running) {
-                    return;
-                }
-                log.atWarn().log("Live feed lost Kafka; reconnecting: {}", e.getMessage());
-                try {
-                    Thread.sleep(5000);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
+                if (!running || !pauseBeforeReconnecting(e)) {
                     return;
                 }
             }
+        }
+    }
+
+    /** One session: follow every topic from its end, sending a tick to the clients each second. */
+    private void stream() {
+        try (Consumer<String, byte[]> consumer = consumers.createConsumer(null, "ops-live")) {
+            assignAllAtEnd(consumer);
+            long nextTick = System.currentTimeMillis() + 1000;
+            Map<String, Integer> counts = new TreeMap<>();
+            List<LiveEvent> fresh = new ArrayList<>();
+            while (running) {
+                for (ConsumerRecord<String, byte[]> r : consumer.poll(Duration.ofMillis(250))) {
+                    LiveEvent event = toEvent(r);
+                    counts.merge(event.type(), 1, Integer::sum);
+                    if (fresh.size() < 50) {
+                        fresh.add(event);
+                    }
+                    remember(event);
+                }
+                if (System.currentTimeMillis() >= nextTick) {
+                    Tick tick = new Tick(Instant.now(), Map.copyOf(counts), List.copyOf(fresh));
+                    clients.forEach(c -> send(c, tick));
+                    counts.clear();
+                    fresh.clear();
+                    nextTick += 1000;
+                }
+            }
+        }
+    }
+
+    private static void assignAllAtEnd(Consumer<String, byte[]> consumer) {
+        List<TopicPartition> partitions = new ArrayList<>();
+        for (String topic : KafkaInspector.allTopics()) {
+            consumer.partitionsFor(topic, Duration.ofSeconds(10))
+                    .forEach(p -> partitions.add(new TopicPartition(topic, p.partition())));
+        }
+        consumer.assign(partitions);
+        consumer.seekToEnd(partitions);
+    }
+
+    private void remember(LiveEvent event) {
+        synchronized (recent) {
+            recent.addFirst(event);
+            while (recent.size() > 200) {
+                recent.removeLast();
+            }
+        }
+    }
+
+    /** Logs the loss and waits before the next attempt; false if interrupted meanwhile. */
+    private static boolean pauseBeforeReconnecting(RuntimeException e) {
+        log.atWarn().log("Live feed lost Kafka; reconnecting: {}", e.getMessage());
+        try {
+            Thread.sleep(5000);
+            return true;
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -150,14 +170,14 @@ public class LiveFeed implements SmartLifecycle {
         }
         String traceparent = KafkaInspector.header(r, "traceparent");
         String traceId = traceparent != null && traceparent.length() >= 35 ? traceparent.substring(3, 35) : null;
-        String key = r.key() == null ? null : r.key().length() > 64 ? r.key().substring(0, 64) : r.key();
+        String key = r.key() == null ? null : r.key().substring(0, Math.min(r.key().length(), 64));
         return new LiveEvent(Instant.ofEpochMilli(r.timestamp()), r.topic(), type, key, traceId);
     }
 
     private void send(SseEmitter emitter, Tick tick) {
         try {
             emitter.send(SseEmitter.event().name("tick").data(tick));
-        } catch (IOException | IllegalStateException e) {
+        } catch (IOException | IllegalStateException _) {
             clients.remove(emitter);
         }
     }

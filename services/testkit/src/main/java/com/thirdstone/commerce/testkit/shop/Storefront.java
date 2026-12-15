@@ -53,7 +53,10 @@ public class Storefront {
         if (p.startsWith("/api/v1/catalog/")) return "catalog.other";
         if (p.equals("/api/v1/orders")) return method.equals("POST") ? "order.place" : "order.list";
         if (p.startsWith("/api/v1/orders/")) {
-            return p.endsWith("/cancel") ? "order.cancel" : p.endsWith("/return") ? "order.return" : "order.get";
+            if (p.endsWith("/cancel")) {
+                return "order.cancel";
+            }
+            return p.endsWith("/return") ? "order.return" : "order.get";
         }
         if (p.startsWith("/api/v1/auth/")) return "auth";
         if (p.startsWith("/api/v1/backoffice/")) return "backoffice";
@@ -97,7 +100,7 @@ public class Storefront {
             if (bytes.length > 0 && (bytes[0] == '{' || bytes[0] == '[')) {
                 try {
                     node = json.readTree(bytes);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException _) {
                     // Not JSON after all; keep the status.
                 }
             }

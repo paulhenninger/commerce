@@ -19,6 +19,8 @@ import java.util.List;
 /** Alerts become incidents; people acknowledge them and write down what they did. */
 @Service
 public class IncidentService {
+    private static final String SERVICE = "service";
+
 
     private static final Logger log = LoggerFactory.getLogger(IncidentService.class);
     /** Alertmanager's "not ended". */
@@ -34,7 +36,7 @@ public class IncidentService {
 
     /** Alertmanager's webhook payload (version 4). Returns how many alerts it carried. */
     @Transactional
-    public int record(JsonNode payload) {
+    public int recordAlerts(JsonNode payload) {
         int n = 0;
         for (JsonNode alert : payload.path("alerts")) {
             JsonNode labels = alert.path("labels");
@@ -47,13 +49,18 @@ public class IncidentService {
             boolean resolved = "resolved".equals(alert.path("status").asString());
             Instant starts = Instant.parse(alert.path("startsAt").asString());
             Instant ends = parse(alert.path("endsAt").asString());
-            incidents.upsert(fingerprint, alertname, orElse(text(labels.path("severity"), 20), "warning"),
-                    text(labels.path("service"), 64), orElse(text(annotations.path("summary"), 500), alertname),
+            Instant resolvedAt = null;
+            if (resolved) {
+                resolvedAt = ends == null ? Instant.now() : ends;
+            }
+            incidents.upsert(new IncidentRepository.Alert(fingerprint, alertname,
+                    orElse(text(labels.path("severity"), 20), "warning"),
+                    text(labels.path(SERVICE), 64), orElse(text(annotations.path("summary"), 500), alertname),
                     text(annotations.path("description"), 4000), text(annotations.path("runbook_url"), 500),
                     json.writeValueAsString(labels), resolved ? "RESOLVED" : "FIRING", starts,
-                    resolved ? (ends == null ? Instant.now() : ends) : null);
+                    resolvedAt));
             log.atInfo().addKeyValue("alertname", alertname).addKeyValue("status", resolved ? "resolved" : "firing")
-                    .addKeyValue("service", labels.path("service").asString()).log("Alert recorded as incident");
+                    .addKeyValue(SERVICE, labels.path(SERVICE).asString()).log("Alert recorded as incident");
             n++;
         }
         return n;
@@ -122,7 +129,7 @@ public class IncidentService {
         try {
             Instant t = Instant.parse(value);
             return t.isAfter(ZERO) ? t : null;
-        } catch (RuntimeException e) {
+        } catch (RuntimeException _) {
             return null;
         }
     }

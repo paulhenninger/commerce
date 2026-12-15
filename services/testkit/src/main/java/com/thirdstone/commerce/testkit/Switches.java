@@ -152,7 +152,7 @@ public class Switches {
                     log.atWarn().addKeyValue("attempt", attempt).log("Switches not restored yet: {}", e.getMessage());
                     try {
                         Thread.sleep(Math.min(30_000, 2_000L * attempt));
-                    } catch (InterruptedException interrupted) {
+                    } catch (InterruptedException _) {
                         Thread.currentThread().interrupt();
                         return;
                     }

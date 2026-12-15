@@ -29,6 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * </ol>
  */
 public class EventDispatcher {
+    private static final String INVALID = "invalid";
+
 
     private static final Logger log = LoggerFactory.getLogger(EventDispatcher.class);
 
@@ -45,13 +47,13 @@ public class EventDispatcher {
         this.registry = registry;
     }
 
-    public void dispatch(ConsumerRecord<String, byte[]> record, EventRouter router) {
+    public void dispatch(ConsumerRecord<String, byte[]> message, EventRouter router) {
         String consumer = router.consumer();
         EventEnvelope event;
         try {
-            event = codec.parse(record.value());
+            event = codec.parse(message.value());
         } catch (InvalidEventException e) {
-            count(consumer, "invalid", "invalid");
+            count(consumer, INVALID, INVALID);
             throw e;
         }
         EventRouter.Route<?, ?> route = router.route(event.type());
@@ -69,7 +71,7 @@ public class EventDispatcher {
         try {
             outcome = apply(consumer, event, route);
         } catch (InvalidEventException e) {
-            outcome = "invalid";
+            outcome = INVALID;
             throw e;
         } finally {
             count(consumer, event.type(), outcome);

@@ -110,7 +110,8 @@ class ShippingIntegrationTest {
                 "SELECT status FROM shipments WHERE order_id = ?").param(orderId).query(String.class).single()));
         FakeCarrier.down.set(false);
         jdbc.sql("UPDATE shipments SET next_attempt_at = UTC_TIMESTAMP(6) WHERE order_id = ?").param(orderId).update();
-        Thread.sleep(1500);
+        await().during(Duration.ofMillis(1500)).atMost(Duration.ofSeconds(5))
+                .until(() -> bus.types(Topics.SHIPPING, orderId).isEmpty());
         assertThat(bus.types(Topics.SHIPPING, orderId)).isEmpty();
     }
 

@@ -7,7 +7,7 @@ import java.util.List;
 /** The total the customer saw is not what the order would cost now. Nothing was ordered. */
 class PriceChangedException extends RuntimeException {
 
-    final List<Line> lines;
+    final transient List<Line> lines;   // read where it is caught; never serialized
     final long totalCents;
 
     PriceChangedException(List<Line> lines, long totalCents) {

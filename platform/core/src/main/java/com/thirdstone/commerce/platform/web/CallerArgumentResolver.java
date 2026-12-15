@@ -48,7 +48,7 @@ public class CallerArgumentResolver implements HandlerMethodArgumentResolver {
         long userId;
         try {
             userId = Long.parseLong(id.trim());
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             throw ApiException.unauthorized();
         }
         MDC.put("userId", String.valueOf(userId));

@@ -26,7 +26,7 @@ class BillingEventListener {
     }
 
     @KafkaListener(topics = Topics.ORDER, groupId = "billing")
-    void onEvent(ConsumerRecord<String, byte[]> record) {
-        dispatcher.dispatch(record, router);
+    void onEvent(ConsumerRecord<String, byte[]> message) {
+        dispatcher.dispatch(message, router);
     }
 }

@@ -65,10 +65,10 @@ public class DeadLetterReplay {
         long newOffset;
         try {
             newOffset = kafka.send(again).get(10, TimeUnit.SECONDS).getRecordMetadata().offset();
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             throw ApiException.unavailable("Interrupted");
-        } catch (Exception e) {
+        } catch (Exception _) {
             throw ApiException.unavailable("Could not publish to " + original);
         }
         String what = "Replayed dead letter " + topic + "/" + partition + "/" + offset + " (key " + dead.key()

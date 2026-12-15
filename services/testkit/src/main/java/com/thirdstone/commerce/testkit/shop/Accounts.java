@@ -17,6 +17,9 @@ import java.util.regex.Pattern;
  */
 @Component
 public class Accounts {
+    private static final String PASSWORD = "password";
+    private static final String ACCESS_TOKEN = "accessToken";
+
 
     private static final Logger log = LoggerFactory.getLogger(Accounts.class);
     private static final Pattern TOKEN = Pattern.compile("verify-email#token=([A-Za-z0-9_-]+)");
@@ -32,26 +35,26 @@ public class Accounts {
     /** An access token for the account, creating and verifying it first if it does not exist. */
     public String signIn(String email, String password, String ip) {
         Storefront.Answer login = storefront.post("/api/v1/auth/login", ip, null,
-                Map.of("email", email, "password", password));
-        if (login.ok() && login.text("accessToken") != null) {
-            return login.text("accessToken");
+                Map.of("email", email, PASSWORD, password));
+        if (login.ok() && login.text(ACCESS_TOKEN) != null) {
+            return login.text(ACCESS_TOKEN);
         }
         if (login.status() == 429) {
             throw new IllegalStateException("Rate limited signing in " + email);
         }
         Storefront.Answer signup = storefront.post("/api/v1/auth/signup", ip, null,
-                Map.of("email", email, "password", password));
+                Map.of("email", email, PASSWORD, password));
         if (!signup.ok()) {
             throw new IllegalStateException("Sign-up of " + email + " refused: " + signup.status() + " " + signup.body());
         }
         String token = verificationToken(email);
         Storefront.Answer verified = storefront.post("/api/v1/auth/verify-email", ip, null,
-                Map.of("token", token, "password", password));
+                Map.of("token", token, PASSWORD, password));
         if (!verified.ok()) {
             throw new IllegalStateException("Verification of " + email + " refused: " + verified.status());
         }
         log.atInfo().addKeyValue("account", email).log("Test account created through the real sign-up flow");
-        return verified.text("accessToken");
+        return verified.text(ACCESS_TOKEN);
     }
 
     private String verificationToken(String email) {

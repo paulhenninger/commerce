@@ -14,6 +14,16 @@ final class Bounded<K, V> extends LinkedHashMap<K, V> {
     }
 
     @Override
+    public boolean equals(Object o) {
+        return o instanceof Bounded<?, ?> b && max == b.max && super.equals(o);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * super.hashCode() + max;
+    }
+
+    @Override
     protected boolean removeEldestEntry(Map.Entry<K, V> eldest) {
         return size() > max;
     }

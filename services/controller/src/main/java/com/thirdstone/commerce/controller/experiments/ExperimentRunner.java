@@ -30,6 +30,9 @@ import java.util.concurrent.Executors;
  */
 @Service
 public class ExperimentRunner {
+    private static final String OUTBOX_PENDING_QUERY = "sum(commerce_outbox_pending)";
+    private static final String OUTCOME = "outcome";
+
 
     private static final Logger log = LoggerFactory.getLogger(ExperimentRunner.class);
     // The services' own consumer groups: lag on a chaos or intruder group is theirs, not the system's.
@@ -107,7 +110,7 @@ public class ExperimentRunner {
                         .filter(i -> i.id().equals(entry.getKey())).findFirst().orElseThrow(),
                         entry.getValue().equals("pause") ? "unpause" : "start");
                 log.atWarn().addKeyValue("instance", entry.getKey()).log("Restored an instance an interrupted experiment left down");
-            } catch (RuntimeException e) {
+            } catch (RuntimeException _) {
                 ledger.restored(entry.getKey());
             }
         }
@@ -262,7 +265,7 @@ public class ExperimentRunner {
         long until = System.currentTimeMillis() + duration.toMillis();
         while (System.currentTimeMillis() < until) {
             safely(() -> {
-                ctx.sampleMax("outbox", "sum(commerce_outbox_pending)");
+                ctx.sampleMax("outbox", OUTBOX_PENDING_QUERY);
                 ctx.sampleMax("lag", "sum(max by (group, topic) (commerce_kafka_consumer_lag{group=~\"catalog|order|inventory|billing|shipping|notification\"}))");
             });
             Shop.sleep(2000);
@@ -286,7 +289,7 @@ public class ExperimentRunner {
                 waiting.add((n < 0 ? "?" : n) + " orders " + status);
             }
         }
-        double outbox = prometheus.scalar("sum(commerce_outbox_pending)");
+        double outbox = prometheus.scalar(OUTBOX_PENDING_QUERY);
         double refunds = prometheus.scalar("max(commerce_refunds_pending)");
         double lag = prometheus.scalar(SERVICE_LAG);
         double email = prometheus.scalar("max(commerce_notifications_oldest_pending_age_seconds)");
@@ -310,10 +313,10 @@ public class ExperimentRunner {
         String w = "[" + (java.time.Duration.between(ctx.windowStart, Instant.now()).toSeconds() + 15) + "s]";
         List<JsonNode> journal = ctx.journal();
         long failed = journal.stream().filter(j -> j.path("action").asString().equals("order.placed")
-                && !j.path("outcome").asString().equals("accepted") && !j.path("outcome").asString().equals("retrying")
-                && !j.path("outcome").asString().equals("price_changed")).count();
+                && !j.path(OUTCOME).asString().equals("accepted") && !j.path(OUTCOME).asString().equals("retrying")
+                && !j.path(OUTCOME).asString().equals("price_changed")).count();
         long accepted = journal.stream().filter(j -> j.path("action").asString().equals("order.placed")
-                && j.path("outcome").asString().equals("accepted")).count();
+                && j.path(OUTCOME).asString().equals("accepted")).count();
         run.check("customer impact", failed <= e.allowedFailures(),
                 failed + " of " + (failed + accepted) + " checkouts failed" + (e.allowedFailures() == Integer.MAX_VALUE
                         ? " (failures allowed while the database is down)" : ""));
@@ -335,7 +338,7 @@ public class ExperimentRunner {
         double[] last = {Double.NaN, Double.NaN};
         long until = System.currentTimeMillis() + 30_000;
         do {
-            last[0] = prometheus.scalar("sum(commerce_outbox_pending)");
+            last[0] = prometheus.scalar(OUTBOX_PENDING_QUERY);
             last[1] = prometheus.scalar(SERVICE_LAG);
             if (last[0] == 0 && last[1] == 0) {
                 break;

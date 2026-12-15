@@ -15,6 +15,9 @@ import java.util.Locale;
  */
 @Component
 class Templates {
+    private static final String GREETING = "Hello,\n\n";
+    private static final String YOUR_ORDER = "Your order ";
+
 
     private final MailProperties props;
 
@@ -23,8 +26,8 @@ class Templates {
     }
 
     Email confirmed(OrderEvents.Confirmed e) {
-        return new Email(e.email(), "order-confirmed", "Your order " + shortId(e.orderId()) + " is confirmed",
-                greeting() + "Thank you for your order. We have your payment and are preparing it for dispatch.\n\n"
+        return new Email(e.email(), "order-confirmed", YOUR_ORDER + shortId(e.orderId()) + " is confirmed",
+                GREETING + "Thank you for your order. We have your payment and are preparing it for dispatch.\n\n"
                         + lines(e.lines()) + "\nTotal: " + money(e.totalCents(), e.currency()) + "\n\n" + link(e.orderId()));
     }
 
@@ -37,39 +40,36 @@ class Templates {
             case "TIMEOUT" -> "because we could not complete it in time";
             default -> "";
         };
-        return new Email(e.email(), "order-cancelled", "Your order " + shortId(e.orderId()) + " is cancelled",
-                greeting() + "Your order has been cancelled " + why + ". If you were charged, the money is on its way "
+        return new Email(e.email(), "order-cancelled", YOUR_ORDER + shortId(e.orderId()) + " is cancelled",
+                GREETING + "Your order has been cancelled " + why + ". If you were charged, the money is on its way "
                         + "back to you.\n\n" + link(e.orderId()));
     }
 
     Email dispatched(ShippingEvents.Dispatched e) {
-        return new Email(e.email(), "shipment-dispatched", "Your order " + shortId(e.orderId()) + " is on its way",
-                greeting() + "Your order has left our warehouse with " + e.carrier() + ".\nTracking number: "
+        return new Email(e.email(), "shipment-dispatched", YOUR_ORDER + shortId(e.orderId()) + " is on its way",
+                GREETING + "Your order has left our warehouse with " + e.carrier() + ".\nTracking number: "
                         + e.trackingNumber() + "\n\n" + link(e.orderId()));
     }
 
     Email delivered(ShippingEvents.Delivered e) {
-        return new Email(e.email(), "shipment-delivered", "Your order " + shortId(e.orderId()) + " has been delivered",
-                greeting() + "Your order has been delivered. We hope you enjoy it.\n\nNot right? You can return it "
+        return new Email(e.email(), "shipment-delivered", YOUR_ORDER + shortId(e.orderId()) + " has been delivered",
+                GREETING + "Your order has been delivered. We hope you enjoy it.\n\nNot right? You can return it "
                         + "from your order page.\n\n" + link(e.orderId()));
     }
 
     Email returnLabel(ShippingEvents.ReturnLabelCreated e) {
         return new Email(e.email(), "return-label", "Your return label for order " + shortId(e.orderId()),
-                greeting() + "We have booked the collection of your return with " + e.carrier() + ".\nReturn tracking "
+                GREETING + "We have booked the collection of your return with " + e.carrier() + ".\nReturn tracking "
                         + "number: " + e.trackingNumber() + "\n\nPlease have the parcel ready. We will refund you as soon "
                         + "as it reaches us.\n\n" + link(e.orderId()));
     }
 
     Email refunded(OrderEvents.Refunded e) {
         return new Email(e.email(), "order-refunded", "Your refund for order " + shortId(e.orderId()),
-                greeting() + "Your return has arrived and we have refunded " + money(e.amountCents(), e.currency())
+                GREETING + "Your return has arrived and we have refunded " + money(e.amountCents(), e.currency())
                         + ". It may take a few days to show on your statement.\n\n" + link(e.orderId()));
     }
 
-    private static String greeting() {
-        return "Hello,\n\n";
-    }
 
     private String link(String orderId) {
         return "Your order: " + props.shopUrl() + "/orders/" + orderId + "\n\n-- The Commerce team\n";

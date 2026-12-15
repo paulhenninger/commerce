@@ -126,7 +126,10 @@ class InventoryIntegrationTest {
         bus.publish(OrderEvents.CANCELLED, orderId, cancelled);
         bus.publish(OrderEvents.CANCELLED, orderId, cancelled);
         await().atMost(Duration.ofSeconds(30)).until(() -> counts(sku)[1] == 0);
-        Thread.sleep(1000);
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> {
+            int[] c = counts(sku);
+            return c[0] == 10 && c[1] == 0;
+        });
         assertThat(counts(sku)).containsExactly(10, 0);
     }
 

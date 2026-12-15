@@ -65,13 +65,13 @@ public class MessagingTestApp {
         }
 
         @KafkaListener(topics = TOPIC, groupId = "msgtest")
-        void onEvent(ConsumerRecord<String, byte[]> record) {
-            dispatcher.dispatch(record, router);
+        void onEvent(ConsumerRecord<String, byte[]> message) {
+            dispatcher.dispatch(message, router);
         }
 
         @KafkaListener(topics = TOPIC + ".dlt", groupId = "msgtest-dlt")
-        void onDeadLetter(ConsumerRecord<String, byte[]> record) {
-            deadLetters.add(record);
+        void onDeadLetter(ConsumerRecord<String, byte[]> message) {
+            deadLetters.add(message);
         }
     }
 }

@@ -35,22 +35,22 @@ public final class KafkaErrorHandling {
         var publisher = new DeadLetterPublishingRecoverer(kafka,
                 // Partition -1: the producer picks one by key; dead-letter topics
                 // have a single partition whatever the source topic has.
-                (record, e) -> new TopicPartition(Topics.dlt(record.topic()), -1));
+                (message, e) -> new TopicPartition(Topics.dlt(message.topic()), -1));
         // 200 ms, 800 ms, 3.2 s.
         var backOff = new ExponentialBackOffWithMaxRetries(RETRIES);
         backOff.setInitialInterval(200);
         backOff.setMultiplier(4);
         backOff.setMaxInterval(5000);
-        var handler = new DefaultErrorHandler((record, e) -> {
+        var handler = new DefaultErrorHandler((message, e) -> {
             String reason = invalid(e) ? "invalid" : "failed";
             Counter.builder("commerce.events.dead.lettered").tag("consumer", consumer)
-                    .tag("topic", record.topic()).tag("reason", reason).register(registry).increment();
-            log.atError().addKeyValue("topic", record.topic()).addKeyValue("partition", record.partition())
-                    .addKeyValue("offset", record.offset()).addKeyValue("reason", reason)
+                    .tag("topic", message.topic()).tag("reason", reason).register(registry).increment();
+            log.atError().addKeyValue("topic", message.topic()).addKeyValue("partition", message.partition())
+                    .addKeyValue("offset", message.offset()).addKeyValue("reason", reason)
                     .log("Record moved to the dead-letter topic: {}", rootMessage(e));
             // If this throws (the broker is away) the record is not skipped: the
             // container seeks back and tries again, so nothing is lost.
-            publisher.accept(record, e);
+            publisher.accept(message, e);
         }, backOff);
         handler.addNotRetryableExceptions(InvalidEventException.class);
         // The service's own infrastructure is away (no database connection, no
@@ -58,7 +58,7 @@ public final class KafkaErrorHandling {
         // is retried — 1 s, doubling to 30 s — for as long as that takes, never
         // dead-lettered. Without this a 20-second database outage would park
         // every event in flight on the dead-letter topic.
-        handler.setBackOffFunction((record, e) -> transientInfrastructure(e) ? untilBack() : null);
+        handler.setBackOffFunction((message, e) -> transientInfrastructure(e) ? untilBack() : null);
         return handler;
     }
 

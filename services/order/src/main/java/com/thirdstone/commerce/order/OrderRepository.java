@@ -19,6 +19,8 @@ import java.util.Optional;
 
 @Repository
 class OrderRepository {
+    private static final String STATUSES = "statuses";
+
 
     private static final RowMapper<OrderRow> ORDER = (rs, n) -> new OrderRow(rs.getString("id"),
             rs.getLong("user_id"), rs.getString("email"), rs.getString("status"), rs.getLong("total_cents"),
@@ -174,13 +176,13 @@ class OrderRepository {
 
     long inFlight() {
         return jdbc.sql("SELECT COUNT(*) FROM orders WHERE status IN (:statuses)")
-                .param("statuses", OrderStatus.IN_FLIGHT).query(Long.class).single();
+                .param(STATUSES, OrderStatus.IN_FLIGHT).query(Long.class).single();
     }
 
     long oldestInFlightAgeSeconds() {
         Long age = jdbc.sql("SELECT TIMESTAMPDIFF(SECOND, MIN(created_at), UTC_TIMESTAMP(6)) FROM orders "
                         + "WHERE status IN (:statuses)")
-                .param("statuses", OrderStatus.IN_FLIGHT).query(Long.class).optional().orElse(null);
+                .param(STATUSES, OrderStatus.IN_FLIGHT).query(Long.class).optional().orElse(null);
         return age == null ? 0 : age;
     }
 
@@ -202,7 +204,7 @@ class OrderRepository {
         return jdbc.sql("""
                         SELECT id FROM orders WHERE status IN (:statuses) AND created_at < :before
                         ORDER BY created_at LIMIT :limit FOR UPDATE SKIP LOCKED""")
-                .param("statuses", OrderStatus.IN_FLIGHT).param("before", Sql.param(placedBefore))
+                .param(STATUSES, OrderStatus.IN_FLIGHT).param("before", Sql.param(placedBefore))
                 .param("limit", limit).query(String.class).list();
     }
 

@@ -27,7 +27,7 @@ class StockListener {
     }
 
     @KafkaListener(topics = Topics.STOCK, groupId = "catalog")
-    void onStock(ConsumerRecord<String, byte[]> record) {
-        dispatcher.dispatch(record, router);
+    void onStock(ConsumerRecord<String, byte[]> message) {
+        dispatcher.dispatch(message, router);
     }
 }

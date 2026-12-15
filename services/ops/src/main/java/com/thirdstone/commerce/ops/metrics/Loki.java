@@ -36,7 +36,7 @@ public class Loki {
                             .queryParam("start", end.minus(within).toEpochMilli() * 1_000_000)
                             .queryParam("end", end.toEpochMilli() * 1_000_000).build(query))
                     .retrieve().body(JsonNode.class);
-        } catch (RestClientException e) {
+        } catch (RestClientException _) {
             throw ApiException.unavailable("Loki is unavailable");
         }
         List<Line> lines = new ArrayList<>();

@@ -30,6 +30,12 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 @Component
 public class Shoppers {
+    private static final String ORDER_PLACED = "order.placed";
+    private static final String ORDER = "order";
+    private static final String ACCEPTED = "accepted";
+    private static final String ORDERS_PATH = "/api/v1/orders/";
+    private static final String REFUSED = "refused";
+
 
     private static final Logger log = LoggerFactory.getLogger(Shoppers.class);
 
@@ -88,8 +94,7 @@ public class Shoppers {
     private volatile JsonNode catalog;
     private volatile long catalogAt;
 
-    Shoppers(Accounts accounts, Storefront storefront, Journal journal, TestkitProperties props, MeterRegistry registry,
-             Seeder seeder) {
+    Shoppers(Accounts accounts, Storefront storefront, Journal journal, TestkitProperties props, MeterRegistry registry) {
         this.accounts = accounts;
         this.storefront = storefront;
         this.journal = journal;
@@ -133,10 +138,10 @@ public class Shoppers {
                 try {
                     shopper.token = accounts.signIn(shopper.email, props.shopperPassword(), shopper.ip);
                     ready.add(shopper);
-                    journal.record(shopper.email, "signed-in", null, "ok", null);
+                    journal.add(shopper.email, "signed-in", null, "ok", null);
                 } catch (RuntimeException e) {
                     count("account", "failed");
-                    journal.record(shopper.email, "signed-in", null, "failed", e.getMessage());
+                    journal.add(shopper.email, "signed-in", null, "failed", e.getMessage());
                     next.decrementAndGet();
                 } finally {
                     creating.decrementAndGet();
@@ -166,7 +171,7 @@ public class Shoppers {
                     }
                 });
             } else {
-                count("order", "skipped_busy");
+                count(ORDER, "skipped_busy");
             }
         }
     }
@@ -190,12 +195,51 @@ public class Shoppers {
         }
     }
 
+    /** What one shopper means to buy, priced as the catalog showed it. */
+    private record Basket(Map<String, Integer> lines, long total, boolean wantsSoldOut) {
+    }
+
     private void placeOrder(Shopper shopper, Settings s) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         JsonNode products = browse(shopper);
         if (products == null) {
             return;
         }
+        Basket basket = fillBasket(products, s, random);
+        if (basket == null) {
+            count(ORDER, "nothing_to_buy");
+            return;
+        }
+        List<Map<String, Object>> body = new ArrayList<>();
+        basket.lines().forEach((sku, quantity) -> body.add(Map.of("sku", sku, "quantity", quantity)));
+        boolean declined = random.nextDouble() < s.declineRate();
+        Map<String, Object> order = Map.of("lines", body,
+                "shippingAddress", Map.of("name", "Sim Shopper " + shopper.n, "line1", shopper.n + " Simulation Road",
+                        "city", "Testville", "postalCode", String.format("%05d", shopper.n), "country", "US"),
+                "paymentMethod", declined ? "tok_decline" : "tok_visa",
+                "expectedTotalCents", basket.total());
+        Storefront.Answer answer = checkout(shopper, order);
+        if (answer.status() == 202) {
+            String id = answer.text("id");
+            count(ORDER, "placed");
+            journal.add(shopper.email, ORDER_PLACED, id, ACCEPTED, "total=" + basket.total()
+                    + (declined ? " card=declined" : "") + (basket.wantsSoldOut() ? " sold-out" : ""));
+            tracked.put(id, new Tracked(id, shopper, random.nextDouble() < s.cancelRate(),
+                    random.nextDouble() < s.returnRate(), System.currentTimeMillis()));
+        } else {
+            String outcome = switch (answer.status()) {
+                case 409 -> "price_changed";
+                case 503 -> "shed";
+                case 429 -> "rate_limited";
+                default -> "http_" + answer.status();
+            };
+            count(ORDER, outcome);
+            journal.add(shopper.email, ORDER_PLACED, null, outcome, String.valueOf(answer.body()));
+        }
+    }
+
+    /** One to three products with stock to spare, and now and then the sold-out one; null if none can be bought. */
+    private static Basket fillBasket(JsonNode products, Settings s, ThreadLocalRandom random) {
         List<JsonNode> buyable = new ArrayList<>();
         JsonNode soldOut = null;
         for (JsonNode p : products) {
@@ -206,8 +250,7 @@ public class Shoppers {
             }
         }
         if (buyable.isEmpty()) {
-            count("order", "nothing_to_buy");
-            return;
+            return null;
         }
         Map<String, Integer> lines = new LinkedHashMap<>();
         int n = 1 + random.nextInt(3);
@@ -220,82 +263,46 @@ public class Shoppers {
             lines.put(Seeder.SOLD_OUT, 1);
         }
         long total = 0;
-        List<Map<String, Object>> body = new ArrayList<>();
         for (var line : lines.entrySet()) {
             JsonNode p = line.getKey().equals(Seeder.SOLD_OUT) ? soldOut : find(buyable, line.getKey());
             total += p.path("priceCents").asLong() * line.getValue();
-            body.add(Map.of("sku", line.getKey(), "quantity", line.getValue()));
         }
-        boolean declined = random.nextDouble() < s.declineRate();
-        Map<String, Object> order = Map.of("lines", body,
-                "shippingAddress", Map.of("name", "Sim Shopper " + shopper.n, "line1", shopper.n + " Simulation Road",
-                        "city", "Testville", "postalCode", String.format("%05d", shopper.n), "country", "US"),
-                "paymentMethod", declined ? "tok_decline" : "tok_visa",
-                "expectedTotalCents", total);
+        return new Basket(lines, total, wantsSoldOut);
+    }
+
+    /**
+     * As a browser's checkout does: on no answer or a gateway error, one retry with the
+     * same key, which returns the first order if the first attempt did get through.
+     */
+    private Storefront.Answer checkout(Shopper shopper, Map<String, Object> order) {
         String key = UUID.randomUUID().toString();
-        java.util.function.Supplier<Storefront.Answer> checkout = () -> {
+        java.util.function.Supplier<Storefront.Answer> call = () -> {
             try {
                 return storefront.call("POST", "/api/v1/orders", shopper.ip, shopper.token, order,
                         Map.of("Idempotency-Key", key));
-            } catch (RuntimeException e) {
+            } catch (RuntimeException _) {
                 return new Storefront.Answer(0, null);   // No answer at all (connection lost).
             }
         };
-        Storefront.Answer answer = authed(shopper, checkout);
+        Storefront.Answer answer = authed(shopper, call);
         if (answer.status() == 0 || answer.status() == 502 || answer.status() == 503 || answer.status() == 504) {
-            // As a browser's checkout does: one retry with the same key, which
-            // returns the first order if the first attempt did get through.
-            journal.record(shopper.email, "order.placed", null, "retrying", "first attempt: " + answer.status());
+            journal.add(shopper.email, ORDER_PLACED, null, "retrying", "first attempt: " + answer.status());
             Accounts.sleep(1000);
-            answer = authed(shopper, checkout);
+            answer = authed(shopper, call);
         }
-        if (answer.status() == 202) {
-            String id = answer.text("id");
-            count("order", "placed");
-            journal.record(shopper.email, "order.placed", id, "accepted",
-                    "total=" + total + (declined ? " card=declined" : "") + (wantsSoldOut ? " sold-out" : ""));
-            tracked.put(id, new Tracked(id, shopper, random.nextDouble() < s.cancelRate(),
-                    random.nextDouble() < s.returnRate(), System.currentTimeMillis()));
-        } else {
-            String outcome = answer.status() == 409 ? "price_changed" : answer.status() == 503 ? "shed"
-                    : answer.status() == 429 ? "rate_limited" : "http_" + answer.status();
-            count("order", outcome);
-            journal.record(shopper.email, "order.placed", null, outcome, String.valueOf(answer.body()));
-        }
+        return answer;
     }
 
     private void followUp(Tracked t) {
-        Storefront.Answer answer = authed(t.shopper(), () -> storefront.get("/api/v1/orders/" + t.orderId(),
+        Storefront.Answer answer = authed(t.shopper(), () -> storefront.get(ORDERS_PATH + t.orderId(),
                 t.shopper().ip, t.shopper().token));
         if (!answer.ok()) {
             return;
         }
         String status = answer.text("status");
         switch (status) {
-            case "CONFIRMED" -> {
-                if (t.mayCancel()) {
-                    Storefront.Answer c = authed(t.shopper(), () -> storefront.post("/api/v1/orders/" + t.orderId()
-                            + "/cancel", t.shopper().ip, t.shopper().token, null));
-                    count("cancel", c.ok() ? "ok" : "refused");
-                    journal.record(t.shopper().email, "order.cancel", t.orderId(), c.ok() ? "accepted" : "refused",
-                            c.ok() ? null : String.valueOf(c.body()));
-                    finish(t, c.ok() ? "CANCELLED" : status);
-                }
-            }
-            case "DELIVERED" -> {
-                if (t.mayReturn()) {
-                    Storefront.Answer r = authed(t.shopper(), () -> storefront.post("/api/v1/orders/" + t.orderId()
-                            + "/return", t.shopper().ip, t.shopper().token, Map.of("reason", "Simulated return")));
-                    count("return", r.ok() ? "ok" : "refused");
-                    journal.record(t.shopper().email, "order.return", t.orderId(), r.ok() ? "accepted" : "refused",
-                            r.ok() ? null : String.valueOf(r.body()));
-                    if (!r.ok()) {
-                        finish(t, status);
-                    }
-                } else {
-                    finish(t, status);
-                }
-            }
+            case "CONFIRMED" -> cancelIfWanted(t, status);
+            case "DELIVERED" -> returnIfWanted(t, status);
             case "CANCELLED", "REFUNDED" -> finish(t, status + (answer.text("cancelReason") == null ? ""
                     : " " + answer.text("cancelReason")));
             default -> {
@@ -308,9 +315,36 @@ public class Shoppers {
         }
     }
 
+    private void cancelIfWanted(Tracked t, String status) {
+        if (!t.mayCancel()) {
+            return;
+        }
+        Storefront.Answer c = authed(t.shopper(), () -> storefront.post(ORDERS_PATH + t.orderId()
+                + "/cancel", t.shopper().ip, t.shopper().token, null));
+        count("cancel", c.ok() ? "ok" : REFUSED);
+        journal.add(t.shopper().email, "order.cancel", t.orderId(), c.ok() ? ACCEPTED : REFUSED,
+                c.ok() ? null : String.valueOf(c.body()));
+        finish(t, c.ok() ? "CANCELLED" : status);
+    }
+
+    private void returnIfWanted(Tracked t, String status) {
+        if (!t.mayReturn()) {
+            finish(t, status);
+            return;
+        }
+        Storefront.Answer r = authed(t.shopper(), () -> storefront.post(ORDERS_PATH + t.orderId()
+                + "/return", t.shopper().ip, t.shopper().token, Map.of("reason", "Simulated return")));
+        count("return", r.ok() ? "ok" : REFUSED);
+        journal.add(t.shopper().email, "order.return", t.orderId(), r.ok() ? ACCEPTED : REFUSED,
+                r.ok() ? null : String.valueOf(r.body()));
+        if (!r.ok()) {
+            finish(t, status);
+        }
+    }
+
     private void finish(Tracked t, String outcome) {
         if (tracked.remove(t.orderId()) != null) {
-            journal.record(t.shopper().email, "order.settled", t.orderId(), outcome.split(" ")[0], outcome);
+            journal.add(t.shopper().email, "order.settled", t.orderId(), outcome.split(" ")[0], outcome);
             count("settled", outcome.split(" ")[0].toLowerCase());
         }
     }

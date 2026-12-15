@@ -27,9 +27,13 @@ public class IncidentRepository {
         this.jdbc = jdbc;
     }
 
-    void upsert(String fingerprint, String alertname, String severity, String service, String summary,
-                String description, String runbookUrl, String labelsJson, String status, Instant startsAt,
-                Instant endsAt) {
+    /** One alert as Alertmanager reports it, ready to store. */
+    record Alert(String fingerprint, String alertname, String severity, String service, String summary,
+                 String description, String runbookUrl, String labelsJson, String status, Instant startsAt,
+                 Instant endsAt) {
+    }
+
+    void upsert(Alert a) {
         jdbc.sql("""
                         INSERT INTO incidents (fingerprint, alertname, severity, service, summary, description, runbook_url,
                                                labels, status, starts_at, ends_at, updated_at)
@@ -37,8 +41,8 @@ public class IncidentRepository {
                         ON DUPLICATE KEY UPDATE status = VALUES(status), ends_at = VALUES(ends_at),
                             summary = VALUES(summary), description = VALUES(description), labels = VALUES(labels),
                             updated_at = VALUES(updated_at)""")
-                .params(fingerprint, alertname, severity, service, summary, description, runbookUrl, labelsJson, status,
-                        Sql.param(startsAt), Sql.param(endsAt))
+                .params(a.fingerprint(), a.alertname(), a.severity(), a.service(), a.summary(), a.description(),
+                        a.runbookUrl(), a.labelsJson(), a.status(), Sql.param(a.startsAt()), Sql.param(a.endsAt()))
                 .update();
     }
 

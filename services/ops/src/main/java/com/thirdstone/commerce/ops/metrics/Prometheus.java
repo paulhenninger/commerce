@@ -91,7 +91,7 @@ public class Prometheus {
     private static double number(String value) {
         try {
             return Double.parseDouble(value);
-        } catch (NumberFormatException | NullPointerException e) {
+        } catch (NumberFormatException | NullPointerException _) {
             return Double.NaN;
         }
     }
@@ -103,7 +103,7 @@ public class Prometheus {
                 throw ApiException.unavailable("Prometheus gave no answer");
             }
             return body;
-        } catch (RestClientException e) {
+        } catch (RestClientException _) {
             // The console shows "metrics unavailable"; the store is unaffected.
             throw ApiException.unavailable("Prometheus is unavailable");
         }

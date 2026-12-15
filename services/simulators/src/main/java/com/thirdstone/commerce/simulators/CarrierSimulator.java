@@ -25,6 +25,9 @@ import java.util.concurrent.ThreadLocalRandom;
 @RestController
 @RequestMapping("/carrier/v1")
 class CarrierSimulator {
+    private static final String CARRIER_LABEL = "carrier";
+    private static final String RETURN = "RETURN";
+
 
     record BookRequest(String reference, String direction) {
     }
@@ -51,29 +54,29 @@ class CarrierSimulator {
                                              @RequestHeader("Idempotency-Key") String key,
                                              @RequestBody BookRequest request) {
         apiKey.check(auth);
-        faults.apply("carrier", "book");
-        String direction = "RETURN".equals(request.direction()) ? "RETURN" : "OUTBOUND";
+        faults.apply(CARRIER_LABEL, "book");
+        String direction = RETURN.equals(request.direction()) ? RETURN : "OUTBOUND";
         Shipment shipment = byKey.computeIfAbsent(key, k -> {
-            String prefix = direction.equals("RETURN") ? "RET" : "SIM";
+            String prefix = direction.equals(RETURN) ? "RET" : "SIM";
             Shipment s = new Shipment(prefix + ThreadLocalRandom.current().nextLong(100_000_000L, 999_999_999L),
                     direction, Instant.now());
             byTracking.put(s.trackingNumber(), s);
             return s;
         });
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("trackingNumber", shipment.trackingNumber(),
-                "carrier", CARRIER, "status", status(shipment)));
+                CARRIER_LABEL, CARRIER, "status", status(shipment)));
     }
 
     @GetMapping("/shipments/{tracking}")
     Map<String, Object> track(@RequestHeader(value = "Authorization", required = false) String auth,
                               @PathVariable String tracking) {
         apiKey.check(auth);
-        faults.apply("carrier", "track");
+        faults.apply(CARRIER_LABEL, "track");
         Shipment shipment = byTracking.get(tracking);
         if (shipment == null) {
             throw ApiException.notFound("Shipment");
         }
-        return Map.of("trackingNumber", tracking, "carrier", CARRIER, "status", status(shipment));
+        return Map.of("trackingNumber", tracking, CARRIER_LABEL, CARRIER, "status", status(shipment));
     }
 
     private String status(Shipment s) {

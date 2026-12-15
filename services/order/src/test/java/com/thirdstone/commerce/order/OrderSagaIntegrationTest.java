@@ -95,7 +95,8 @@ class OrderSagaIntegrationTest extends OrderTestSupport {
         bus.publish(InventoryEvents.RESERVED, orphan, new InventoryEvents.Reserved(orphan));
         String marker = placed(8, order(sku, 1, 500, "tok_visa"));
         bus.await(OrderEvents.PLACED, marker, OrderEvents.Placed.class);
-        Thread.sleep(1500);
+        await().during(Duration.ofMillis(1500)).atMost(Duration.ofSeconds(5)).until(() -> "CANCELLED".equals(statusOf(id))
+                && !bus.types(Topics.ORDER, id).contains(OrderEvents.CONFIRMED) && bus.types(Topics.ORDER, orphan).isEmpty());
         assertThat(statusOf(id)).isEqualTo("CANCELLED");
         assertThat(bus.types(Topics.ORDER, id)).doesNotContain(OrderEvents.CONFIRMED);
         assertThat(bus.types(Topics.ORDER, orphan)).isEmpty();
