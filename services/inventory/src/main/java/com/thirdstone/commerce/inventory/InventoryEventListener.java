@@ -27,7 +27,7 @@ class InventoryEventListener {
     }
 
     @KafkaListener(topics = {Topics.ORDER, Topics.CATALOG}, groupId = "inventory")
-    void onEvent(ConsumerRecord<String, byte[]> record) {
-        dispatcher.dispatch(record, router);
+    void onEvent(ConsumerRecord<String, byte[]> message) {
+        dispatcher.dispatch(message, router);
     }
 }

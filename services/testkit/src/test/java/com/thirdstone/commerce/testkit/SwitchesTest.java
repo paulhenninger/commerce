@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -109,7 +110,7 @@ class SwitchesTest {
         after.apply(remembered);
         verify(seeder, org.mockito.Mockito.atLeastOnce()).testData(true);
         assertThat(current).isEqualTo(busy);
-        verify(lab, org.mockito.Mockito.times(2)).start(flood);
+        verify(lab, times(2)).start(flood);
         simulators.verify();
     }
 

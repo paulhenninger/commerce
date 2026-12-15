@@ -29,7 +29,7 @@ class TestkitProxy {
         String url = env.getProperty("commerce.testkit.url", "");
         boolean dev = "dev".equalsIgnoreCase(env.getProperty("commerce.environment", "dev"));
         this.rest = dev && !url.isBlank() ? builder.clone().build() : null;
-        this.base = url.replaceAll("/+$", "");
+        this.base = withoutTrailingSlashes(url);
     }
 
     boolean available() {
@@ -53,8 +53,16 @@ class TestkitProxy {
             }
             return request.exchange((req, res) -> ResponseEntity.status(res.getStatusCode())
                     .contentType(MediaType.APPLICATION_JSON).body(res.getBody().readAllBytes()));
-        } catch (RestClientException e) {
+        } catch (RestClientException _) {
             throw ApiException.unavailable("The testkit is not answering");
         }
+    }
+
+    private static String withoutTrailingSlashes(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') {
+            end--;
+        }
+        return url.substring(0, end);
     }
 }

@@ -39,6 +39,8 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/ops")
 class OpsController {
+    private static final String EXPERIMENT_SUBJECT = "Experiment";
+
 
     private final SystemView system;
     private final KafkaInspector kafka;
@@ -227,7 +229,7 @@ class OpsController {
         caller.requireAdmin();
         tools.jackson.databind.JsonNode runs = controllerClient.startExperiments("/" + checked(EXPERIMENT, name) + "/run",
                 null, caller.email());
-        incidents.operatorAction(caller.email(), "Experiment", null, caller.email() + " started experiment " + name);
+        incidents.operatorAction(caller.email(), EXPERIMENT_SUBJECT, null, caller.email() + " started experiment " + name);
         return runs;
     }
 
@@ -242,14 +244,14 @@ class OpsController {
         names.forEach(n -> checked(EXPERIMENT, n));
         tools.jackson.databind.JsonNode runs = controllerClient.startExperiments("/run-all", Map.of("names", names),
                 caller.email());
-        incidents.operatorAction(caller.email(), "Experiment", null, caller.email() + " started "
+        incidents.operatorAction(caller.email(), EXPERIMENT_SUBJECT, null, caller.email() + " started "
                 + (names.isEmpty() ? "the whole catalogue" : names.size() + " experiments: " + String.join(", ", names)));
         return runs;
     }
 
     private static String checked(java.util.regex.Pattern pattern, String value) {
         if (!pattern.matcher(value).matches()) {
-            throw ApiException.notFound("Experiment");
+            throw ApiException.notFound(EXPERIMENT_SUBJECT);
         }
         return value;
     }

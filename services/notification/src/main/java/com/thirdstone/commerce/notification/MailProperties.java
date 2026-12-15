@@ -9,6 +9,14 @@ public record MailProperties(String from, String shopUrl) {
         if (from == null || from.isBlank()) {
             throw new IllegalStateException("commerce.mail.from (MAIL_FROM) is not set");
         }
-        shopUrl = shopUrl == null ? "" : shopUrl.replaceAll("/+$", "");
+        shopUrl = shopUrl == null ? "" : withoutTrailingSlashes(shopUrl);
+    }
+
+    private static String withoutTrailingSlashes(String url) {
+        int end = url.length();
+        while (end > 0 && url.charAt(end - 1) == '/') {
+            end--;
+        }
+        return url.substring(0, end);
     }
 }

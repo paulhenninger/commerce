@@ -9,6 +9,11 @@ import java.util.List;
  * transfer), so none of them has to ask the order service anything.
  */
 public final class OrderEvents {
+    private static final String ORDER_ID = "orderId";
+    private static final String USER_ID = "userId";
+    private static final String EMAIL = "email";
+    private static final String TOTAL_CENTS = "totalCents";
+
 
     public static final String PLACED = "order.placed";
     public static final String PAYMENT_REQUESTED = "order.payment-requested";
@@ -24,11 +29,11 @@ public final class OrderEvents {
     public record Placed(String orderId, long userId, String email, List<Line> lines, long totalCents,
                          String currency) {
         public Placed {
-            Contract.id(orderId, "orderId");
-            Contract.positive(userId, "userId");
-            Contract.text(email, "email", 254);
+            Contract.id(orderId, ORDER_ID);
+            Contract.positive(userId, USER_ID);
+            Contract.text(email, EMAIL, 254);
             lines = Contract.lines(lines);
-            Contract.amount(totalCents, "totalCents");
+            Contract.amount(totalCents, TOTAL_CENTS);
             Contract.currency(currency);
         }
     }
@@ -40,8 +45,8 @@ public final class OrderEvents {
     public record PaymentRequested(String orderId, long userId, long amountCents, String currency,
                                    String paymentMethod, Instant expiresAt) {
         public PaymentRequested {
-            Contract.id(orderId, "orderId");
-            Contract.positive(userId, "userId");
+            Contract.id(orderId, ORDER_ID);
+            Contract.positive(userId, USER_ID);
             Contract.amount(amountCents, "amountCents");
             Contract.currency(currency);
             Contract.text(paymentMethod, "paymentMethod", 64);
@@ -52,11 +57,11 @@ public final class OrderEvents {
     public record Confirmed(String orderId, long userId, String email, List<Line> lines, long totalCents,
                             String currency, Address shippingAddress) {
         public Confirmed {
-            Contract.id(orderId, "orderId");
-            Contract.positive(userId, "userId");
-            Contract.text(email, "email", 254);
+            Contract.id(orderId, ORDER_ID);
+            Contract.positive(userId, USER_ID);
+            Contract.text(email, EMAIL, 254);
             lines = Contract.lines(lines);
-            Contract.amount(totalCents, "totalCents");
+            Contract.amount(totalCents, TOTAL_CENTS);
             Contract.currency(currency);
             Contract.present(shippingAddress, "shippingAddress");
         }
@@ -65,11 +70,11 @@ public final class OrderEvents {
     public record Cancelled(String orderId, long userId, String email, String reason, long totalCents,
                             String currency) {
         public Cancelled {
-            Contract.id(orderId, "orderId");
-            Contract.positive(userId, "userId");
-            Contract.text(email, "email", 254);
+            Contract.id(orderId, ORDER_ID);
+            Contract.positive(userId, USER_ID);
+            Contract.text(email, EMAIL, 254);
             Contract.text(reason, "reason", 40);
-            Contract.amount(totalCents, "totalCents");
+            Contract.amount(totalCents, TOTAL_CENTS);
             Contract.currency(currency);
         }
     }
@@ -77,9 +82,9 @@ public final class OrderEvents {
     public record ReturnRequested(String orderId, long userId, String email, List<Line> lines,
                                   Address pickupAddress, String reason) {
         public ReturnRequested {
-            Contract.id(orderId, "orderId");
-            Contract.positive(userId, "userId");
-            Contract.text(email, "email", 254);
+            Contract.id(orderId, ORDER_ID);
+            Contract.positive(userId, USER_ID);
+            Contract.text(email, EMAIL, 254);
             lines = Contract.lines(lines);
             Contract.present(pickupAddress, "pickupAddress");
             Contract.text(reason, "reason", 500);
@@ -90,20 +95,20 @@ public final class OrderEvents {
     public record Returned(String orderId, long userId, String email, List<Line> lines, long totalCents,
                            String currency) {
         public Returned {
-            Contract.id(orderId, "orderId");
-            Contract.positive(userId, "userId");
-            Contract.text(email, "email", 254);
+            Contract.id(orderId, ORDER_ID);
+            Contract.positive(userId, USER_ID);
+            Contract.text(email, EMAIL, 254);
             lines = Contract.lines(lines);
-            Contract.amount(totalCents, "totalCents");
+            Contract.amount(totalCents, TOTAL_CENTS);
             Contract.currency(currency);
         }
     }
 
     public record Refunded(String orderId, long userId, String email, long amountCents, String currency) {
         public Refunded {
-            Contract.id(orderId, "orderId");
-            Contract.positive(userId, "userId");
-            Contract.text(email, "email", 254);
+            Contract.id(orderId, ORDER_ID);
+            Contract.positive(userId, USER_ID);
+            Contract.text(email, EMAIL, 254);
             Contract.amount(amountCents, "amountCents");
             Contract.currency(currency);
         }

@@ -27,6 +27,8 @@ import java.util.function.Supplier;
  */
 @Component
 public class CarrierClient {
+    private static final String CARRIER = "carrier";
+
 
     private static final Logger log = LoggerFactory.getLogger(CarrierClient.class);
 
@@ -54,10 +56,10 @@ public class CarrierClient {
                 .permittedNumberOfCallsInHalfOpenState(3)
                 .recordExceptions(CarrierUnavailableException.class)
                 .build());
-        this.breaker = breakers.circuitBreaker("carrier");
+        this.breaker = breakers.circuitBreaker(CARRIER);
         TaggedCircuitBreakerMetrics.ofCircuitBreakerRegistry(breakers).bindTo(registry);
         this.registry = registry;
-        breaker.getEventPublisher().onStateTransition(e -> log.atWarn().addKeyValue("breaker", "carrier")
+        breaker.getEventPublisher().onStateTransition(e -> log.atWarn().addKeyValue("breaker", CARRIER)
                 .addKeyValue("transition", e.getStateTransition().toString())
                 .log("Carrier circuit breaker changed state"));
     }
@@ -69,7 +71,7 @@ public class CarrierClient {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("reference", orderId, "direction", direction))
                 .exchange((request, response) -> answered(response.getStatusCode().value(), response.bodyTo(Map.class))));
-        return new Booking(String.valueOf(answer.get("carrier")), String.valueOf(answer.get("trackingNumber")));
+        return new Booking(String.valueOf(answer.get(CARRIER)), String.valueOf(answer.get("trackingNumber")));
     }
 
     /** The carrier's word on where a parcel is: BOOKED, DISPATCHED, DELIVERED, IN_TRANSIT or RECEIVED. */
@@ -103,7 +105,7 @@ public class CarrierClient {
             outcome = "circuit_open";
             throw new CarrierUnavailableException("circuit open", e);
         } finally {
-            sample.stop(Timer.builder("commerce.external.calls").tag("target", "carrier").tag("operation", operation)
+            sample.stop(Timer.builder("commerce.external.calls").tag("target", CARRIER).tag("operation", operation)
                     .tag("outcome", outcome).publishPercentileHistogram().register(registry));
         }
     }

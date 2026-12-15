@@ -53,6 +53,8 @@ public class OutboxRelay implements SmartLifecycle {
     private final Semaphore wakeups = new Semaphore(0);
 
     private volatile boolean running;
+    /** When the backlog metrics were last sampled; touched only by the relay thread. */
+    private long lastSample;
     private Thread thread;
 
     public OutboxRelay(DataSource dataSource, KafkaOperations<String, byte[]> kafka, OutboxMetrics metrics,
@@ -87,7 +89,7 @@ public class OutboxRelay implements SmartLifecycle {
                 // A pass in flight finishes or is abandoned; whatever it did not
                 // delete is published again by the next relay to take the lock.
                 thread.join(5000);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
             thread = null;
@@ -102,41 +104,51 @@ public class OutboxRelay implements SmartLifecycle {
 
     private void run() {
         long backoff = 0;
-        long lastSample = 0;
         while (running) {
             try {
-                long now = System.currentTimeMillis();
-                if (now - lastSample >= SAMPLE_MILLIS) {
-                    lastSample = now;
-                    metrics.sample();
-                }
-                int published = pass();
+                publishAndWait();
                 backoff = 0;
-                if (published < BATCH) {
-                    // Either a commit wakes us or the poll picks up what a crash,
-                    // an outage or another replica's commit left behind.
-                    if (wakeups.tryAcquire(POLL_MILLIS, TimeUnit.MILLISECONDS)) {
-                        wakeups.drainPermits();
-                    }
-                }
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 return;
             } catch (Exception e) {
                 if (!running) {
                     return;
                 }
-                metrics.leader(false);
                 backoff = Math.min(MAX_BACKOFF_MILLIS, backoff == 0 ? 250 : backoff * 2);
-                log.atWarn().addKeyValue("retryInMs", backoff)
-                        .log("Outbox relay could not publish; events stay in the outbox: {}", e.toString());
-                try {
-                    Thread.sleep(backoff);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
+                if (!pauseAfterFailure(backoff, e)) {
                     return;
                 }
             }
+        }
+    }
+
+    /** One batch, then (unless it was full) a wait for a commit to wake the relay or the poll to come round. */
+    private void publishAndWait() throws Exception {
+        long now = System.currentTimeMillis();
+        if (now - lastSample >= SAMPLE_MILLIS) {
+            lastSample = now;
+            metrics.sample();
+        }
+        int published = pass();
+        // A full batch goes straight round again. Otherwise either a commit wakes us or the
+        // poll picks up what a crash, an outage or another replica's commit left behind.
+        if (published < BATCH && wakeups.tryAcquire(POLL_MILLIS, TimeUnit.MILLISECONDS)) {
+            wakeups.drainPermits();
+        }
+    }
+
+    /** Gives up leadership, logs and waits out the back-off; false if interrupted meanwhile. */
+    private boolean pauseAfterFailure(long backoff, Exception e) {
+        metrics.leader(false);
+        log.atWarn().addKeyValue("retryInMs", backoff)
+                .log("Outbox relay could not publish; events stay in the outbox: {}", e.toString());
+        try {
+            Thread.sleep(backoff);
+            return true;
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -206,13 +218,13 @@ public class OutboxRelay implements SmartLifecycle {
                 s.setString(1, lockName);
                 s.execute();
             }
-        } catch (SQLException e) {
+        } catch (SQLException _) {
             // The lock belongs to the connection, and a pooled connection outlives
             // this method: one that could not release must not go back to the pool
             // still holding it, or no replica could ever publish again.
             try {
                 c.abort(Runnable::run);
-            } catch (SQLException ignored) {
+            } catch (SQLException _) {
                 // Already dead: MySQL released the lock with it.
             }
         }
@@ -238,13 +250,13 @@ public class OutboxRelay implements SmartLifecycle {
         List<CompletableFuture<?>> acks = new ArrayList<>(rows.size());
         Map<String, Integer> perTopic = new HashMap<>();
         for (Row row : rows) {
-            ProducerRecord<String, byte[]> record = new ProducerRecord<>(row.topic(), row.key(), row.payload());
-            record.headers().add(new RecordHeader("event-type", row.type().getBytes(StandardCharsets.UTF_8)));
+            ProducerRecord<String, byte[]> message = new ProducerRecord<>(row.topic(), row.key(), row.payload());
+            message.headers().add(new RecordHeader("event-type", row.type().getBytes(StandardCharsets.UTF_8)));
             if (row.traceparent() != null) {
-                record.headers().add(new RecordHeader("traceparent",
+                message.headers().add(new RecordHeader("traceparent",
                         row.traceparent().getBytes(StandardCharsets.UTF_8)));
             }
-            acks.add(kafka.send(record));
+            acks.add(kafka.send(message));
             perTopic.merge(row.topic(), 1, Integer::sum);
         }
         // Nothing is deleted until the broker has every record of the batch.

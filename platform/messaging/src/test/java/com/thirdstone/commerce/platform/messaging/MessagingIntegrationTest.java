@@ -252,7 +252,7 @@ class MessagingIntegrationTest {
         String key = "trace-" + UUID.randomUUID();
         Span span = tracer.nextSpan().name("test-request").start();
         String traceId;
-        try (Tracer.SpanInScope ignored = tracer.withSpan(span)) {
+        try (Tracer.SpanInScope _ = tracer.withSpan(span)) {
             traceId = span.context().traceId();
             append(key, 1, null);
         } finally {
@@ -268,8 +268,10 @@ class MessagingIntegrationTest {
         try {
             String key = "metric-" + UUID.randomUUID();
             append(key, 1, null);
-            Thread.sleep(50);
-            metrics.sample();
+            await().atMost(Duration.ofSeconds(5)).until(() -> {
+                metrics.sample();
+                return registry.get("commerce.outbox.oldest.age").gauge().value() > 0;
+            });
             assertThat(registry.get("commerce.outbox.pending").gauge().value()).isGreaterThanOrEqualTo(1);
             assertThat(registry.get("commerce.outbox.oldest.age").gauge().value()).isGreaterThan(0);
         } finally {
@@ -290,8 +292,8 @@ class MessagingIntegrationTest {
         return listener.deadLetters.stream().filter(r -> key.equals(r.key())).toList();
     }
 
-    private static String header(ConsumerRecord<String, byte[]> record, String name) {
-        var header = record.headers().lastHeader(name);
+    private static String header(ConsumerRecord<String, byte[]> message, String name) {
+        var header = message.headers().lastHeader(name);
         return header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
     }
 }

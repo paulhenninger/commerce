@@ -37,7 +37,7 @@ public class DockerClient {
         try {
             containers = rest.get().uri(u -> u.path("/containers/json").queryParam("all", "true")
                     .queryParam("filters", "{f}").build(filters)).retrieve().body(JsonNode.class);
-        } catch (RestClientException e) {
+        } catch (RestClientException _) {
             throw ApiException.unavailable("Docker is not answering");
         }
         List<Instance> out = new ArrayList<>();
@@ -50,17 +50,9 @@ public class DockerClient {
             if (labels.path("com.docker.compose.oneoff").asString("False").equals("True")) {
                 continue;
             }
-            Map<String, String> ips = new LinkedHashMap<>();
-            c.path("NetworkSettings").path("Networks").properties().forEach(n -> {
-                String ip = n.getValue().path("IPAddress").asString("");
-                if (!ip.isEmpty()) {
-                    // Network names carry the project prefix; the console wants the short one.
-                    ips.put(n.getKey().replaceFirst("^" + java.util.regex.Pattern.quote(props.project()) + "_", ""), ip);
-                }
-            });
+            Map<String, String> ips = ips(c);
             String status = c.path("Status").asString("");
-            String health = status.contains("(healthy)") ? "healthy" : status.contains("(unhealthy)") ? "unhealthy"
-                    : status.contains("(health: starting)") ? "starting" : null;
+            String health = health(status);
             String name = c.path("Names").path(0).asString("").replaceFirst("^/", "");
             out.add(new Instance(c.path("Id").asString().substring(0, 12), name, service,
                     labels.path("com.docker.compose.container-number").asInt(1), c.path("State").asString(), status,
@@ -85,8 +77,32 @@ public class DockerClient {
             }
             throw new ApiException(HttpStatus.BAD_GATEWAY, "Docker refused the action (" + e.getStatusCode().value() + ")",
                     "DOCKER_REFUSED");
-        } catch (RestClientException e) {
+        } catch (RestClientException _) {
             throw ApiException.unavailable("Docker is not answering");
         }
+    }
+
+    /** The container's address on each network, by the network's short name. */
+    private Map<String, String> ips(JsonNode c) {
+        Map<String, String> ips = new LinkedHashMap<>();
+        c.path("NetworkSettings").path("Networks").properties().forEach(n -> {
+            String ip = n.getValue().path("IPAddress").asString("");
+            if (!ip.isEmpty()) {
+                // Network names carry the project prefix; the console wants the short one.
+                ips.put(n.getKey().replaceFirst("^" + java.util.regex.Pattern.quote(props.project()) + "_", ""), ip);
+            }
+        });
+        return ips;
+    }
+
+    /** The healthcheck state Docker reports in a container's status line, or null if it has none. */
+    private static String health(String status) {
+        if (status.contains("(healthy)")) {
+            return "healthy";
+        }
+        if (status.contains("(unhealthy)")) {
+            return "unhealthy";
+        }
+        return status.contains("(health: starting)") ? "starting" : null;
     }
 }

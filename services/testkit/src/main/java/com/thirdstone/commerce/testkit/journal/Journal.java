@@ -24,7 +24,7 @@ public class Journal {
     private final Deque<Entry> entries = new ArrayDeque<>();
     private long seq;
 
-    public synchronized void record(String shopper, String action, String orderId, String outcome, String detail) {
+    public synchronized void add(String shopper, String action, String orderId, String outcome, String detail) {
         entries.addLast(new Entry(++seq, Instant.now(), shopper, action, orderId, outcome, detail));
         while (entries.size() > MAX) {
             entries.removeFirst();

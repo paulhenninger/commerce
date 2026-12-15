@@ -56,7 +56,7 @@ class Faults {
             if (s.latencyMs() > 0) {
                 try {
                     Thread.sleep(s.latencyMs());
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                 }
             }

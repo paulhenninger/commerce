@@ -21,6 +21,9 @@ import java.util.List;
  */
 @Service
 public class ShippingService {
+    private static final String ORDER_ID = "orderId";
+    private static final String STATUS_CREATED = "CREATED";
+
 
     private static final Logger log = LoggerFactory.getLogger(ShippingService.class);
 
@@ -54,13 +57,13 @@ public class ShippingService {
             // handled as a return by support (architecture, section 6).
             EventContext.ignored("no cancellable shipment");
         } else {
-            log.atInfo().addKeyValue("orderId", order.orderId()).log("Shipment cancelled");
+            log.atInfo().addKeyValue(ORDER_ID, order.orderId()).log("Shipment cancelled");
         }
     }
 
     /** The carrier booked it: announce the tracking number. Runs in the worker's transaction. */
     void booked(Shipment s, CarrierClient.Booking booking, Duration pollIn) {
-        if (shipments.advance(s.id(), "PENDING", "CREATED", booking.carrier(), booking.trackingNumber(), pollIn) == 0) {
+        if (shipments.advance(s.id(), "PENDING", STATUS_CREATED, booking.carrier(), booking.trackingNumber(), pollIn) == 0) {
             return;
         }
         if (s.outbound()) {
@@ -71,7 +74,7 @@ public class ShippingService {
                     new ShippingEvents.ReturnLabelCreated(s.orderId(), s.userId(), s.email(), booking.carrier(),
                             booking.trackingNumber()));
         }
-        log.atInfo().addKeyValue("orderId", s.orderId()).addKeyValue("direction", s.direction()).log("Shipment booked");
+        log.atInfo().addKeyValue(ORDER_ID, s.orderId()).addKeyValue("direction", s.direction()).log("Shipment booked");
     }
 
     /**
@@ -79,8 +82,8 @@ public class ShippingService {
      * if the carrier skipped one between two polls (booked, then already delivered).
      */
     void tracked(Shipment s, String carrierStatus, Duration pollIn) {
-        List<String> path = s.outbound() ? List.of("CREATED", "DISPATCHED", "DELIVERED")
-                : List.of("CREATED", "IN_TRANSIT", "RECEIVED");
+        List<String> path = s.outbound() ? List.of(STATUS_CREATED, "DISPATCHED", "DELIVERED")
+                : List.of(STATUS_CREATED, "IN_TRANSIT", "RECEIVED");
         int from = path.indexOf(s.status());
         int to = path.indexOf(carrierStatus);
         if (from < 0 || to <= from) {
@@ -107,7 +110,7 @@ public class ShippingService {
                 // IN_TRANSIT: nobody needs telling.
             }
         }
-        log.atInfo().addKeyValue("orderId", s.orderId()).addKeyValue("status", status).log("Shipment moved on");
+        log.atInfo().addKeyValue(ORDER_ID, s.orderId()).addKeyValue("status", status).log("Shipment moved on");
     }
 
     public List<Shipment> forOrder(String orderId) {

@@ -26,6 +26,9 @@ import java.util.TreeMap;
  */
 @Service
 public class InventoryService {
+    private static final String COMMITTED = "COMMITTED";
+    private static final String RELEASED = "RELEASED";
+
 
     private static final Logger log = LoggerFactory.getLogger(InventoryService.class);
     private static final Logger audit = LoggerFactory.getLogger("commerce.audit");
@@ -73,7 +76,7 @@ public class InventoryService {
     void commit(String orderId) {
         boolean any = false;
         for (Reservation r : stock.reservations(orderId)) {
-            if (stock.moveReservation(orderId, r.sku(), "RESERVED", "COMMITTED") == 1) {
+            if (stock.moveReservation(orderId, r.sku(), "RESERVED", COMMITTED) == 1) {
                 stock.lock(r.sku());
                 stock.adjust(r.sku(), -r.quantity(), -r.quantity());
                 any = true;
@@ -88,10 +91,10 @@ public class InventoryService {
     void release(String orderId) {
         boolean any = false;
         for (Reservation r : stock.reservations(orderId)) {
-            if (stock.moveReservation(orderId, r.sku(), "RESERVED", "RELEASED") == 1) {
+            if (stock.moveReservation(orderId, r.sku(), "RESERVED", RELEASED) == 1) {
                 stock.lock(r.sku());
                 stock.adjust(r.sku(), 0, -r.quantity());
-            } else if (stock.moveReservation(orderId, r.sku(), "COMMITTED", "RELEASED") == 1) {
+            } else if (stock.moveReservation(orderId, r.sku(), COMMITTED, RELEASED) == 1) {
                 stock.lock(r.sku());
                 stock.adjust(r.sku(), r.quantity(), 0);
             } else {
@@ -109,7 +112,7 @@ public class InventoryService {
     void restock(String orderId) {
         boolean any = false;
         for (Reservation r : stock.reservations(orderId)) {
-            if (stock.moveReservation(orderId, r.sku(), "COMMITTED", "RELEASED") == 1) {
+            if (stock.moveReservation(orderId, r.sku(), COMMITTED, RELEASED) == 1) {
                 stock.lock(r.sku());
                 stock.adjust(r.sku(), r.quantity(), 0);
                 announce(r.sku());

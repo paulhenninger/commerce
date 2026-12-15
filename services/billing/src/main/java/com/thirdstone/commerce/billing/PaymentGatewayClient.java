@@ -32,6 +32,8 @@ import java.util.function.Supplier;
  */
 @Component
 public class PaymentGatewayClient {
+    private static final String PAYMENT = "payment";
+
 
     private static final Logger log = LoggerFactory.getLogger(PaymentGatewayClient.class);
 
@@ -66,11 +68,11 @@ public class PaymentGatewayClient {
                 .permittedNumberOfCallsInHalfOpenState(3)
                 .recordExceptions(ProviderUnavailableException.class)
                 .build());
-        this.breaker = breakers.circuitBreaker("payment");
+        this.breaker = breakers.circuitBreaker(PAYMENT);
         TaggedCircuitBreakerMetrics.ofCircuitBreakerRegistry(breakers).bindTo(registry);
         this.registry = registry;
         breaker.getEventPublisher().onStateTransition(e -> log.atWarn()
-                .addKeyValue("breaker", "payment").addKeyValue("transition", e.getStateTransition().toString())
+                .addKeyValue("breaker", PAYMENT).addKeyValue("transition", e.getStateTransition().toString())
                 .log("Payment provider circuit breaker changed state"));
     }
 
@@ -81,25 +83,29 @@ public class PaymentGatewayClient {
                         "paymentMethod", paymentMethod);
                 return rest.post().uri("/payments/v1/charges").header("Idempotency-Key", "charge-" + orderId)
                         .contentType(MediaType.APPLICATION_JSON).body(body)
-                        .exchange((request, response) -> {
-                            int status = response.getStatusCode().value();
-                            if (status == 200 || status == 201) {
-                                Map<?, ?> answer = response.bodyTo(Map.class);
-                                return (ChargeResult) new ChargeResult.Approved(String.valueOf(answer.get("id")));
-                            }
-                            if (status >= 500 || status == 429) {
-                                throw new ProviderUnavailableException("provider answered " + status);
-                            }
-                            Map<?, ?> answer = status == 402 ? response.bodyTo(Map.class) : Map.of();
-                            Object code = answer == null ? null : answer.get("code");
-                            return new ChargeResult.Declined(code == null ? "REJECTED_" + status : code.toString());
-                        });
+                        .exchange((request, response) -> chargeAnswer(response));
             })));
-        } catch (CallNotPermittedException e) {
+        } catch (CallNotPermittedException _) {
             return new ChargeResult.Unavailable("circuit open");
         } catch (ProviderUnavailableException e) {
             return new ChargeResult.Unavailable(e.getMessage());
         }
+    }
+
+    /** The provider's answer to a charge: approved, declined, or (5xx, 429) unavailable. */
+    private static ChargeResult chargeAnswer(RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse response)
+            throws java.io.IOException {
+        int status = response.getStatusCode().value();
+        if (status == 200 || status == 201) {
+            Map<?, ?> answer = response.bodyTo(Map.class);
+            return new ChargeResult.Approved(String.valueOf(answer.get("id")));
+        }
+        if (status >= 500 || status == 429) {
+            throw new ProviderUnavailableException("provider answered " + status);
+        }
+        Map<?, ?> answer = status == 402 ? response.bodyTo(Map.class) : Map.of();
+        Object code = answer == null ? null : answer.get("code");
+        return new ChargeResult.Declined(code == null ? "REJECTED_" + status : code.toString());
     }
 
     /**
@@ -131,7 +137,7 @@ public class PaymentGatewayClient {
         } catch (ProviderUnavailableException first) {
             try {
                 Thread.sleep(200);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
                 throw first;
             }
@@ -156,7 +162,7 @@ public class PaymentGatewayClient {
             outcome = result instanceof ChargeResult.Declined ? "declined" : "ok";
             return result;
         } finally {
-            sample.stop(Timer.builder("commerce.external.calls").tag("target", "payment").tag("operation", operation)
+            sample.stop(Timer.builder("commerce.external.calls").tag("target", PAYMENT).tag("operation", operation)
                     .tag("outcome", outcome).publishPercentileHistogram().register(registry));
         }
     }

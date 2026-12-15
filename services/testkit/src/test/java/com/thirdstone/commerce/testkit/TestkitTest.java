@@ -28,12 +28,15 @@ class TestkitTest {
     }
 
     @Test
-    void journalKeepsOrderAndAnswersByTime() throws InterruptedException {
+    void journalKeepsOrderAndAnswersByTime() {
         Journal journal = new Journal();
         Instant before = Instant.now();
-        journal.record("a", "order.placed", "o1", "accepted", null);
-        Thread.sleep(2);
-        journal.record("b", "order.placed", "o2", "accepted", null);
+        journal.add("a", "order.placed", "o1", "accepted", null);
+        long now = System.currentTimeMillis();
+        while (System.currentTimeMillis() <= now) {
+            Thread.onSpinWait();   // let the clock tick over: the entries must not share a timestamp
+        }
+        journal.add("b", "order.placed", "o2", "accepted", null);
         assertThat(journal.between(before, Instant.now().plusSeconds(1), 10)).extracting(Journal.Entry::orderId)
                 .containsExactly("o1", "o2");
         assertThat(journal.latest(1)).extracting(Journal.Entry::orderId).containsExactly("o2");

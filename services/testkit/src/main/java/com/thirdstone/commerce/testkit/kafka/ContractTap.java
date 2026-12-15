@@ -36,7 +36,7 @@ public class ContractTap implements SmartLifecycle {
     private final Map<String, Long> checked = new ConcurrentHashMap<>();
     /** The last real, valid records seen on each topic, for the DUPLICATE producer to replay. */
     private final Map<String, java.util.Deque<Recent>> recent = new ConcurrentHashMap<>();
-    private static final int RECENT = 500;
+    private static final int RECENT_LIMIT = 500;
 
     /** A record exactly as a service wrote it. */
     public record Recent(String key, byte[] value) {
@@ -114,13 +114,13 @@ public class ContractTap implements SmartLifecycle {
                     }
                     consumer.commitAsync();
                 }
-            } catch (org.apache.kafka.common.errors.InterruptException e) {
+            } catch (org.apache.kafka.common.errors.InterruptException _) {
                 return;
             } catch (RuntimeException e) {
                 log.atWarn().log("Contract tap lost Kafka; reconnecting: {}", e.getMessage());
                 try {
                     Thread.sleep(5000);
-                } catch (InterruptedException interrupted) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -153,7 +153,7 @@ public class ContractTap implements SmartLifecycle {
             java.util.Deque<Recent> q = recent.computeIfAbsent(r.topic(), t -> new java.util.ArrayDeque<>());
             synchronized (q) {
                 q.addLast(new Recent(r.key(), r.value()));
-                while (q.size() > RECENT) {
+                while (q.size() > RECENT_LIMIT) {
                     q.removeFirst();
                 }
             }

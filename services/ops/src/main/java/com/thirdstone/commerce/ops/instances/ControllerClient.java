@@ -34,7 +34,7 @@ public class ControllerClient {
         }
         try {
             return rest.get().uri("/instances").retrieve().body(JsonNode.class);
-        } catch (RestClientException e) {
+        } catch (RestClientException _) {
             return null;
         }
     }
@@ -66,7 +66,7 @@ public class ControllerClient {
             }
             throw new ApiException(HttpStatus.BAD_GATEWAY, "The controller refused (" + e.getStatusCode().value() + ")",
                     "CONTROLLER_REFUSED");
-        } catch (RestClientException e) {
+        } catch (RestClientException _) {
             throw ApiException.unavailable("The controller is not answering");
         }
     }
@@ -79,12 +79,18 @@ public class ControllerClient {
             return rest.post().uri("/instances/{id}/{action}", id, action).header("X-Commerce-Actor", actor)
                     .retrieve().body(JsonNode.class);
         } catch (HttpStatusCodeException e) {
-            String message = e.getResponseBodyAsString();
             throw new ApiException(HttpStatus.valueOf(e.getStatusCode().value()),
-                    message.contains("\"message\"") ? message.replaceAll(".*\"message\":\"([^\"]*)\".*", "$1")
-                            : "The controller refused", "CONTROLLER_REFUSED");
-        } catch (RestClientException e) {
+                    messageOf(e.getResponseBodyAsString()), "CONTROLLER_REFUSED");
+        } catch (RestClientException _) {
             throw ApiException.unavailable("The controller is not answering");
         }
+    }
+
+    /** The "message" field of the controller's error body, or a generic refusal. */
+    private static String messageOf(String body) {
+        String marker = "\"message\":\"";
+        int start = body.indexOf(marker);
+        int end = start < 0 ? -1 : body.indexOf('"', start + marker.length());
+        return end < 0 ? "The controller refused" : body.substring(start + marker.length(), end);
     }
 }

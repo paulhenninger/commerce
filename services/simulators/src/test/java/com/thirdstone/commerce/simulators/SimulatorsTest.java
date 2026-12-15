@@ -71,7 +71,7 @@ class SimulatorsTest {
     @Test
     void refundsNeedARealCharge() throws Exception {
         String body = charge("k6", "tok_visa").andReturn().getResponse().getContentAsString();
-        String chargeId = body.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        String chargeId = field(body, "id");
         mvc.perform(post("/payments/v1/refunds").header("Authorization", "Bearer sim-key").header("Idempotency-Key", "r1")
                 .contentType("application/json").content("{\"chargeId\":\"" + chargeId + "\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.amountCents").value(100));
@@ -86,8 +86,15 @@ class SimulatorsTest {
                         .content("{\"reference\":\"o1\",\"direction\":\"OUTBOUND\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.carrier").value("SimShip"))
                 .andReturn().getResponse().getContentAsString();
-        String tracking = body.replaceAll(".*\"trackingNumber\":\"([^\"]+)\".*", "$1");
+        String tracking = field(body, "trackingNumber");
         mvc.perform(get("/carrier/v1/shipments/" + tracking).header("Authorization", "Bearer sim-key"))
                 .andExpect(jsonPath("$.status").value("DISPATCHED"));
+    }
+
+    /** The string value of a top-level JSON field (enough for these flat answers). */
+    private static String field(String body, String name) {
+        String marker = "\"" + name + "\":\"";
+        int start = body.indexOf(marker) + marker.length();
+        return body.substring(start, body.indexOf('"', start));
     }
 }

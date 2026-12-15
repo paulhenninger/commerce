@@ -28,6 +28,8 @@ import java.util.TreeMap;
 
 @Service
 public class OrderService {
+    private static final String ORDER_RESOURCE = "Order";
+
 
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
@@ -128,7 +130,7 @@ public class OrderService {
     }
 
     public OrderView get(Caller caller, String id) {
-        OrderRow order = orders.findForUser(id, caller.userId()).orElseThrow(() -> ApiException.notFound("Order"));
+        OrderRow order = orders.findForUser(id, caller.userId()).orElseThrow(() -> ApiException.notFound(ORDER_RESOURCE));
         return view(order);
     }
 
@@ -139,7 +141,7 @@ public class OrderService {
 
     public OrderView cancel(Caller caller, String id) {
         tx.executeWithoutResult(s -> {
-            orders.findForUser(id, caller.userId()).orElseThrow(() -> ApiException.notFound("Order"));
+            orders.findForUser(id, caller.userId()).orElseThrow(() -> ApiException.notFound(ORDER_RESOURCE));
             if (!saga.cancel(id, OrderEvents.REASON_CUSTOMER, OrderStatus.CANCELLABLE, "Cancelled by the customer")) {
                 throw ApiException.conflict("This order can no longer be cancelled", "NOT_CANCELLABLE");
             }
@@ -149,7 +151,7 @@ public class OrderService {
 
     public OrderView requestReturn(Caller caller, String id, String reason) {
         tx.executeWithoutResult(s -> {
-            OrderRow order = orders.findForUser(id, caller.userId()).orElseThrow(() -> ApiException.notFound("Order"));
+            OrderRow order = orders.findForUser(id, caller.userId()).orElseThrow(() -> ApiException.notFound(ORDER_RESOURCE));
             Instant windowStart = Instant.now().minus(props.returnWindowDays(), ChronoUnit.DAYS);
             if (orders.requestReturn(id, reason, windowStart) == 0) {
                 throw ApiException.conflict("Only delivered orders can be returned, within "
@@ -163,7 +165,7 @@ public class OrderService {
     }
 
     public OrderView adminGet(String id) {
-        return view(orders.find(id).orElseThrow(() -> ApiException.notFound("Order")));
+        return view(orders.find(id).orElseThrow(() -> ApiException.notFound(ORDER_RESOURCE)));
     }
 
     public PageResponse<OrderView.Summary> adminSearch(String q, String status, PageRequest page) {

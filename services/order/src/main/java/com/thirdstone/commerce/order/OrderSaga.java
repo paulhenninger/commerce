@@ -26,6 +26,8 @@ import java.util.List;
  */
 @Component
 class OrderSaga {
+    private static final String UNKNOWN_ORDER = "unknown order";
+
 
     private static final Logger log = LoggerFactory.getLogger(OrderSaga.class);
 
@@ -90,7 +92,7 @@ class OrderSaga {
         // A cancelled order's money coming back: worth a line in its history.
         OrderRow order = orders.find(event.orderId()).orElse(null);
         if (order == null) {
-            EventContext.ignored("unknown order");
+            EventContext.ignored(UNKNOWN_ORDER);
             return;
         }
         orders.history(order.id(), order.status(), detail);
@@ -99,7 +101,7 @@ class OrderSaga {
 
     void shipmentCreated(ShippingEvents.Created event) {
         if (orders.setTracking(event.orderId(), event.trackingNumber()) == 0) {
-            EventContext.ignored("unknown order");
+            EventContext.ignored(UNKNOWN_ORDER);
             return;
         }
         OrderRow order = orders.find(event.orderId()).orElseThrow();
@@ -120,7 +122,7 @@ class OrderSaga {
 
     void returnLabelCreated(ShippingEvents.ReturnLabelCreated event) {
         if (orders.setReturnTracking(event.orderId(), event.trackingNumber()) == 0) {
-            EventContext.ignored("unknown order");
+            EventContext.ignored(UNKNOWN_ORDER);
             return;
         }
         orders.history(event.orderId(), OrderStatus.RETURN_REQUESTED, "Return label created: " + event.trackingNumber());

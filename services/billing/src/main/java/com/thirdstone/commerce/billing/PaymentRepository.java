@@ -28,14 +28,19 @@ class PaymentRepository {
         return jdbc.sql("SELECT * FROM payments WHERE order_id = ?").param(orderId).query(PAYMENT).optional();
     }
 
+    /** A payment row about to be written. */
+    record NewPayment(String id, String orderId, long userId, long amountCents, String currency, String status,
+                      String providerRef, String failureReason) {
+    }
+
     /** 0 if the order already has a payment row (of any kind). */
-    int insert(String id, String orderId, long userId, long amountCents, String currency, String status,
-               String providerRef, String failureReason) {
+    int insert(NewPayment p) {
         return jdbc.sql("""
                         INSERT IGNORE INTO payments (id, order_id, user_id, amount_cents, currency, status, provider_ref,
                                                      failure_reason, created_at, updated_at)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))""")
-                .params(id, orderId, userId, amountCents, currency, status, providerRef, failureReason).update();
+                .params(p.id(), p.orderId(), p.userId(), p.amountCents(), p.currency(), p.status(), p.providerRef(),
+                        p.failureReason()).update();
     }
 
     /** Queues the refund of a charged order; 0 if there is no charge to refund (none, or already refunding). */
@@ -73,7 +78,7 @@ class PaymentRepository {
     }
 
     void refundFailed(String id, String error, java.time.Duration retryIn) {
-        String e = error == null ? "unknown" : error.length() > 200 ? error.substring(0, 200) : error;
+        String e = error == null ? "unknown" : error.substring(0, Math.min(error.length(), 200));
         jdbc.sql("""
                         UPDATE payments SET refund_attempts = refund_attempts + 1, refund_last_error = ?,
                             refund_next_attempt_at = UTC_TIMESTAMP(6) + INTERVAL ? SECOND

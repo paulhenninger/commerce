@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class IdsTest {
 
     @Test
-    void idsAreUrlSafeUniqueAndSortByCreationTime() throws InterruptedException {
+    void idsAreUrlSafeUniqueAndSortByCreationTime() {
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < 10_000; i++) {
             String id = Ids.next();
@@ -18,7 +18,15 @@ class IdsTest {
             assertThat(seen.add(id)).isTrue();
         }
         String earlier = Ids.next();
-        Thread.sleep(3);
+        nextMillisecond();
         assertThat(Ids.next()).isGreaterThan(earlier);
+    }
+
+    /** Waits for the clock to tick over, without a fixed sleep. */
+    private static void nextMillisecond() {
+        long now = System.currentTimeMillis();
+        while (System.currentTimeMillis() <= now) {
+            Thread.onSpinWait();
+        }
     }
 }

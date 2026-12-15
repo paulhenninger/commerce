@@ -124,7 +124,7 @@ public class KafkaInspector implements DisposableBean {
             }
             brokers.sort((a, b) -> Integer.compare(a.id(), b.id()));
             return new Cluster(brokers, topicInfos, groups(end));
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             throw ApiException.unavailable("Interrupted");
         } catch (Exception e) {
@@ -141,7 +141,7 @@ public class KafkaInspector implements DisposableBean {
         try {
             admin.listGroups().all().get(TIMEOUT.toSeconds(), TimeUnit.SECONDS).stream()
                     .map(org.apache.kafka.clients.admin.GroupListing::groupId).sorted().forEach(names::add);
-        } catch (java.util.concurrent.ExecutionException e) {
+        } catch (java.util.concurrent.ExecutionException _) {
             // Listing needs Describe on the groups; without it, the known groups still show.
         }
         for (String group : names) {
@@ -150,7 +150,7 @@ public class KafkaInspector implements DisposableBean {
             Map<String, ConsumerGroupDescription> described;
             try {
                 described = admin.describeConsumerGroups(List.of(group)).all().get(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (java.util.concurrent.ExecutionException _) {
                 described = Map.of();
             }
             Map<TopicPartition, OffsetAndMetadata> committed = admin.listConsumerGroupOffsets(group)
@@ -174,7 +174,8 @@ public class KafkaInspector implements DisposableBean {
         return groups;
     }
 
-    private Map<TopicPartition, Long> offsets(Map<String, TopicDescription> topics, OffsetSpec spec) throws Exception {
+    private Map<TopicPartition, Long> offsets(Map<String, TopicDescription> topics, OffsetSpec spec)
+            throws InterruptedException, java.util.concurrent.ExecutionException, java.util.concurrent.TimeoutException {
         Map<TopicPartition, OffsetSpec> request = new HashMap<>();
         topics.values().forEach(d -> d.partitions().forEach(p ->
                 request.put(new TopicPartition(d.name(), p.partition()), spec)));
@@ -238,8 +239,8 @@ public class KafkaInspector implements DisposableBean {
         }
     }
 
-    static String header(ConsumerRecord<?, ?> record, String name) {
-        Header h = record.headers().lastHeader(name);
+    static String header(ConsumerRecord<?, ?> message, String name) {
+        Header h = message.headers().lastHeader(name);
         return h == null ? null : new String(h.value(), StandardCharsets.UTF_8);
     }
 
@@ -253,7 +254,7 @@ public class KafkaInspector implements DisposableBean {
                 header(r, "kafka_dlt-original-topic"), header(r, "kafka_dlt-original-offset"),
                 header(r, "kafka_dlt-original-consumer-group"),
                 cause != null ? cause : header(r, "kafka_dlt-exception-fqcn"),
-                message == null ? null : message.length() > 1000 ? message.substring(0, 1000) : message,
+                message == null ? null : message.substring(0, Math.min(message.length(), 1000)),
                 header(r, "traceparent"), payload, truncated);
     }
 }

@@ -53,7 +53,7 @@ public class TraceContinuation {
         Span span = traceparent == null ? t.nextSpan().name(name).start()
                 : p.extract(Map.of("traceparent", traceparent), (Map<String, String> c, String key) -> c.get(key))
                         .name(name).start();
-        try (Tracer.SpanInScope ignored = t.withSpan(span)) {
+        try (Tracer.SpanInScope _ = t.withSpan(span)) {
             return work.get();
         } catch (RuntimeException e) {
             span.error(e);

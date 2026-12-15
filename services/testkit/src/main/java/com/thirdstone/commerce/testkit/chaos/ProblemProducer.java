@@ -26,6 +26,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * tap can tell the lab from a real bug.
  */
 class ProblemProducer extends Actor {
+    private static final String CHAOS_SOURCE = "chaos";
+
 
     enum Type { MALFORMED, INVALID_SCHEMA, UNKNOWN_TYPE, DUPLICATE, ORPHAN, OVERSIZED, FLOOD }
 
@@ -73,8 +75,8 @@ class ProblemProducer extends Actor {
         String key = Ids.next();
         byte[] value = switch (kindOf) {
             case MALFORMED -> malformed();
-            case INVALID_SCHEMA -> codec.serialize(codec.create(orphanType(), key, "chaos", Map.of("unexpected", true)));
-            case UNKNOWN_TYPE -> codec.serialize(codec.create("chaos.something-new", key, "chaos", Map.of("x", 1)));
+            case INVALID_SCHEMA -> codec.serialize(codec.create(orphanType(), key, CHAOS_SOURCE, Map.of("unexpected", true)));
+            case UNKNOWN_TYPE -> codec.serialize(codec.create("chaos.something-new", key, CHAOS_SOURCE, Map.of("x", 1)));
             case DUPLICATE -> {
                 if (!replay.isEmpty()) {
                     // A real event the services have already applied, delivered again.
@@ -84,18 +86,18 @@ class ProblemProducer extends Actor {
                 }
                 // Nothing real seen yet: the same harmless event, again and again.
                 if (duplicate == null) {
-                    duplicate = codec.create(orphanType(), key, "chaos", orphanPayload(key));
+                    duplicate = codec.create(orphanType(), key, CHAOS_SOURCE, orphanPayload(key));
                 }
                 key = duplicate.aggregateId();
                 yield codec.serialize(duplicate);
             }
-            case ORPHAN, FLOOD -> codec.serialize(codec.create(orphanType(), key, "chaos", orphanPayload(key)));
+            case ORPHAN, FLOOD -> codec.serialize(codec.create(orphanType(), key, CHAOS_SOURCE, orphanPayload(key)));
             case OVERSIZED -> new byte[2 * 1024 * 1024];
         };
-        ProducerRecord<String, byte[]> record = new ProducerRecord<>(topic, key, value);
-        record.headers().add(new RecordHeader("commerce-chaos", kindOf.name().getBytes(StandardCharsets.UTF_8)));
+        ProducerRecord<String, byte[]> message = new ProducerRecord<>(topic, key, value);
+        message.headers().add(new RecordHeader("commerce-chaos", kindOf.name().getBytes(StandardCharsets.UTF_8)));
         try {
-            producer.send(record, (metadata, error) -> {
+            producer.send(message, (metadata, error) -> {
                 if (error == null) {
                     count("sent");
                 } else {

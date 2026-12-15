@@ -47,17 +47,12 @@ class Shop implements LedgerAudit.BackOffice {
                             res.getStatusCode().is2xxSuccessful() ? res.bodyTo(JsonNode.class) : null});
             int status = (int) answer[0];
             if (status == 401) {
-                token = null;
-                continue;
-            }
-            if (status == 429 || status >= 500) {
+                token = null;   // expired: sign in again on the next attempt
+            } else if (status == 429 || status >= 500) {
                 sleep(1000);
-                continue;
+            } else {
+                return status == 404 ? null : (JsonNode) answer[1];
             }
-            if (status == 404) {
-                return null;
-            }
-            return (JsonNode) answer[1];
         }
         throw new IllegalStateException("The back office did not answer " + path);
     }
@@ -67,11 +62,10 @@ class Shop implements LedgerAudit.BackOffice {
         List<JsonNode> out = new ArrayList<>();
         for (int page = 0; page < 200; page++) {
             JsonNode body = get(path + (path.contains("?") ? "&" : "?") + "size=50&page=" + page);
-            if (body == null) {
-                break;
+            if (body != null) {
+                body.path("items").forEach(out::add);
             }
-            body.path("items").forEach(out::add);
-            if (body.path("items").size() < 50) {
+            if (body == null || body.path("items").size() < 50) {
                 break;
             }
         }

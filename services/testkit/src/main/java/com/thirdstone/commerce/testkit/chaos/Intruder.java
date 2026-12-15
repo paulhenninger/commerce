@@ -45,7 +45,7 @@ class Intruder extends Actor {
             count("write allowed");
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
-        } catch (Exception e) {
+        } catch (Exception _) {
             count("write refused");
         }
     }
@@ -59,7 +59,7 @@ class Intruder extends Actor {
             // Reaching here without an exception may only mean nothing was
             // returned yet; an authorisation failure is thrown by poll.
             count(what + " not refused yet");
-        } catch (Exception e) {
+        } catch (Exception _) {
             count(what + " refused");
         }
     }

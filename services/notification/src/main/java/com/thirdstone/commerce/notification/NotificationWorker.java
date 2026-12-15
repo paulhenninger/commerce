@@ -24,6 +24,8 @@ import java.util.List;
  */
 @Component
 class NotificationWorker {
+    private static final String TEMPLATE = "template";
+
 
     private static final Logger log = LoggerFactory.getLogger(NotificationWorker.class);
     private static final Duration LEASE = Duration.ofSeconds(60);
@@ -79,13 +81,13 @@ class NotificationWorker {
             mail.send(message);
             notifications.sent(n.id());
             count(n.template(), "sent");
-            log.atInfo().addKeyValue("notificationId", n.id()).addKeyValue("template", n.template()).log("Email sent");
+            log.atInfo().addKeyValue("notificationId", n.id()).addKeyValue(TEMPLATE, n.template()).log("Email sent");
         } catch (MailException e) {
             boolean giveUp = n.attempts() + 1 >= MAX_ATTEMPTS;
             notifications.failed(n.id(), e.getClass().getSimpleName() + ": " + e.getMessage(), backoff(n.attempts()), giveUp);
             count(n.template(), giveUp ? "failed" : "retry");
             var event = giveUp ? log.atError() : log.atWarn();
-            event.addKeyValue("notificationId", n.id()).addKeyValue("template", n.template())
+            event.addKeyValue("notificationId", n.id()).addKeyValue(TEMPLATE, n.template())
                     .addKeyValue("attempts", n.attempts() + 1)
                     .log(giveUp ? "Email given up after repeated failures" : "Email not sent; will retry");
         }
@@ -97,7 +99,7 @@ class NotificationWorker {
     }
 
     private void count(String template, String outcome) {
-        Counter.builder("commerce.notifications").tag("template", template).tag("outcome", outcome)
+        Counter.builder("commerce.notifications").tag(TEMPLATE, template).tag("outcome", outcome)
                 .register(registry).increment();
     }
 }

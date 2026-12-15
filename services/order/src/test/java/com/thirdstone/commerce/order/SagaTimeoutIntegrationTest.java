@@ -8,7 +8,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.annotation.DirtiesContext;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(properties = {"commerce.order.saga-timeout=3s", "commerce.order.timeout-check-millis=500"})
 @AutoConfigureMockMvc
@@ -23,7 +26,8 @@ class SagaTimeoutIntegrationTest extends OrderTestSupport {
         assertThat(cancelled.reason()).isEqualTo("TIMEOUT");
         // Stock arriving after the deadline does not revive it.
         bus.publish(InventoryEvents.RESERVED, id, new InventoryEvents.Reserved(id));
-        Thread.sleep(1500);
+        await().during(Duration.ofMillis(1500)).atMost(Duration.ofSeconds(5)).until(() -> "CANCELLED".equals(statusOf(id))
+                && !bus.types(Topics.ORDER, id).contains(OrderEvents.PAYMENT_REQUESTED));
         assertThat(statusOf(id)).isEqualTo("CANCELLED");
         assertThat(bus.types(Topics.ORDER, id)).doesNotContain(OrderEvents.PAYMENT_REQUESTED);
     }

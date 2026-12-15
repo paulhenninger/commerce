@@ -22,6 +22,6 @@ class AlertWebhookController {
 
     @PostMapping("/internal/alerts")
     Map<String, Integer> alerts(@RequestBody JsonNode payload) {
-        return Map.of("recorded", incidents.record(payload));
+        return Map.of("recorded", incidents.recordAlerts(payload));
     }
 }

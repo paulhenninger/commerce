@@ -26,6 +26,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 @Component
 public class Seeder {
+    private static final String KITCHEN = "kitchen";
+    private static final String CLOTHING = "clothing";
+    private static final String BOOKS = "books";
+    private static final String STATIONERY = "stationery";
+
 
     private static final Logger log = LoggerFactory.getLogger(Seeder.class);
     public static final String SHOPPER_EMAIL = "shopper@example.com";
@@ -37,24 +42,24 @@ public class Seeder {
     }
 
     static final List<Product> PRODUCTS = List.of(
-            new Product("MUG-BLUE", "Blue enamel mug", "kitchen", 1250, "A sturdy enamel mug, 350 ml."),
-            new Product("MUG-RED", "Red enamel mug", "kitchen", 1250, "The same mug, in red."),
-            new Product("PLATE-SET", "Stoneware plate set", "kitchen", 4800, "Four plates, glazed stoneware."),
-            new Product("KNIFE-CHEF", "Chef's knife", "kitchen", 6900, "20 cm carbon steel blade."),
-            new Product("BOARD-OAK", "Oak chopping board", "kitchen", 3500, "End-grain oak, oiled."),
-            new Product("KETTLE-STEEL", "Stovetop kettle", "kitchen", 4200, "Stainless steel, 1.5 l."),
-            new Product("TEE-WHITE-M", "White T-shirt (M)", "clothing", 1999, "Organic cotton, medium."),
-            new Product("TEE-WHITE-L", "White T-shirt (L)", "clothing", 1999, "Organic cotton, large."),
-            new Product("HOODIE-GREY", "Grey hoodie", "clothing", 5500, "Brushed fleece, unisex."),
-            new Product("SOCKS-WOOL", "Wool socks", "clothing", 1400, "Merino blend, three pairs."),
-            new Product("CAP-NAVY", "Navy cap", "clothing", 2200, "Cotton twill, adjustable."),
-            new Product("SCARF-KNIT", "Knitted scarf", "clothing", 3100, "Lambswool, 180 cm."),
-            new Product("BOOK-COOK", "Weeknight cookbook", "books", 2600, "120 recipes, 30 minutes each."),
-            new Product("BOOK-MAPS", "Atlas of small places", "books", 3400, "Hand-drawn maps."),
-            new Product("BOOK-PUZZLE", "Puzzle collection", "books", 1500, "Two hundred logic puzzles."),
-            new Product("NOTEBOOK-A5", "A5 notebook", "stationery", 900, "Dot grid, 160 pages."),
-            new Product("PEN-FOUNTAIN", "Fountain pen", "stationery", 3900, "Steel nib, refillable."),
-            new Product("INK-BLUE", "Blue ink bottle", "stationery", 1100, "50 ml."),
+            new Product("MUG-BLUE", "Blue enamel mug", KITCHEN, 1250, "A sturdy enamel mug, 350 ml."),
+            new Product("MUG-RED", "Red enamel mug", KITCHEN, 1250, "The same mug, in red."),
+            new Product("PLATE-SET", "Stoneware plate set", KITCHEN, 4800, "Four plates, glazed stoneware."),
+            new Product("KNIFE-CHEF", "Chef's knife", KITCHEN, 6900, "20 cm carbon steel blade."),
+            new Product("BOARD-OAK", "Oak chopping board", KITCHEN, 3500, "End-grain oak, oiled."),
+            new Product("KETTLE-STEEL", "Stovetop kettle", KITCHEN, 4200, "Stainless steel, 1.5 l."),
+            new Product("TEE-WHITE-M", "White T-shirt (M)", CLOTHING, 1999, "Organic cotton, medium."),
+            new Product("TEE-WHITE-L", "White T-shirt (L)", CLOTHING, 1999, "Organic cotton, large."),
+            new Product("HOODIE-GREY", "Grey hoodie", CLOTHING, 5500, "Brushed fleece, unisex."),
+            new Product("SOCKS-WOOL", "Wool socks", CLOTHING, 1400, "Merino blend, three pairs."),
+            new Product("CAP-NAVY", "Navy cap", CLOTHING, 2200, "Cotton twill, adjustable."),
+            new Product("SCARF-KNIT", "Knitted scarf", CLOTHING, 3100, "Lambswool, 180 cm."),
+            new Product("BOOK-COOK", "Weeknight cookbook", BOOKS, 2600, "120 recipes, 30 minutes each."),
+            new Product("BOOK-MAPS", "Atlas of small places", BOOKS, 3400, "Hand-drawn maps."),
+            new Product("BOOK-PUZZLE", "Puzzle collection", BOOKS, 1500, "Two hundred logic puzzles."),
+            new Product("NOTEBOOK-A5", "A5 notebook", STATIONERY, 900, "Dot grid, 160 pages."),
+            new Product("PEN-FOUNTAIN", "Fountain pen", STATIONERY, 3900, "Steel nib, refillable."),
+            new Product("INK-BLUE", "Blue ink bottle", STATIONERY, 1100, "50 ml."),
             new Product("LAMP-DESK", "Desk lamp", "home", 6400, "Adjustable arm, warm LED."),
             new Product("CANDLE-PINE", "Pine candle", "home", 1800, "Soy wax, 40 hours."),
             new Product("PLANT-POT", "Terracotta pot", "home", 1600, "18 cm, with saucer."),
@@ -168,28 +173,45 @@ public class Seeder {
     }
 
     private void stock() {
+        Map<String, JsonNode> stock = currentStock();
+        if (stock == null) {
+            return;
+        }
+        for (Product p : PRODUCTS) {
+            JsonNode level = stock.get(p.sku());
+            int onHand = level == null ? 0 : level.path("onHand").asInt();
+            int wanted = wantedOnHand(p, level, onHand);
+            if (wanted >= 0 && (level == null || wanted != onHand)) {
+                storefront.put("/api/v1/backoffice/inventory/stock/" + p.sku(), ADMIN_IP, admin(),
+                        Map.of("onHand", wanted));
+            }
+        }
+    }
+
+    /** Every stock level by SKU, or null if the back office did not answer. */
+    private Map<String, JsonNode> currentStock() {
         Map<String, JsonNode> stock = new LinkedHashMap<>();
         for (int page = 0; page < 10; page++) {
             Storefront.Answer answer = storefront.get("/api/v1/backoffice/inventory/stock?size=50&page=" + page,
                     ADMIN_IP, admin());
             if (!answer.ok()) {
-                return;
+                return null;
             }
             answer.body().path("items").forEach(s -> stock.put(s.path("sku").asString(), s));
             if (answer.body().path("items").size() < 50) {
                 break;
             }
         }
-        for (Product p : PRODUCTS) {
-            JsonNode level = stock.get(p.sku());
-            int onHand = level == null ? 0 : level.path("onHand").asInt();
-            int available = level == null ? 0 : level.path("available").asInt();
-            int wanted = p.sku().equals(SOLD_OUT) ? 0 : available < 200 ? onHand + 500 : -1;
-            if (wanted >= 0 && (level == null || wanted != onHand)) {
-                storefront.put("/api/v1/backoffice/inventory/stock/" + p.sku(), ADMIN_IP, admin(),
-                        Map.of("onHand", wanted));
-            }
+        return stock;
+    }
+
+    /** The sold-out product stays at none; others are topped up when low; -1 leaves a level alone. */
+    private static int wantedOnHand(Product p, JsonNode level, int onHand) {
+        if (p.sku().equals(SOLD_OUT)) {
+            return 0;
         }
+        int available = level == null ? 0 : level.path("available").asInt();
+        return available < 200 ? onHand + 500 : -1;
     }
 
     /** The administrator's token, signing in again when it has expired. */
