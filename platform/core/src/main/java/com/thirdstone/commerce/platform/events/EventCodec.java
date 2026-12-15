@@ -22,7 +22,7 @@ public class EventCodec {
     /** Larger than any real event by an order of magnitude; the broker caps records too. */
     public static final int MAX_BYTES = 256 * 1024;
 
-    private static final Pattern TYPE = Pattern.compile("^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$");
+    private static final Pattern TYPE = Pattern.compile("^[a-z][a-z0-9-]*+(?:\\.[a-z][a-z0-9-]*+)++$");
     private static final Pattern ID = Pattern.compile("^[A-Za-z0-9._:-]{1,64}$");
 
     private final JsonMapper mapper;

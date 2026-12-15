@@ -141,6 +141,25 @@ public class OutboxRelay implements SmartLifecycle {
     }
 
     private record Row(long id, String topic, String key, String type, byte[] payload, String traceparent) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Row(long i, String to, String k, String ty, byte[] p, String tp) && id == i
+                    && java.util.Objects.equals(topic, to) && java.util.Objects.equals(key, k)
+                    && java.util.Objects.equals(type, ty) && java.util.Arrays.equals(payload, p)
+                    && java.util.Objects.equals(traceparent, tp);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * java.util.Objects.hash(id, topic, key, type, traceparent) + java.util.Arrays.hashCode(payload);
+        }
+
+        /** The payload's size, never its contents: an event can carry customer data. */
+        @Override
+        public String toString() {
+            return "Row[id=" + id + ", topic=" + topic + ", type=" + type + ", payload="
+                    + (payload == null ? 0 : payload.length) + " bytes]";
+        }
     }
 
     /** One batch. Returns how many rows were published; 0 if another replica holds the lock. */
