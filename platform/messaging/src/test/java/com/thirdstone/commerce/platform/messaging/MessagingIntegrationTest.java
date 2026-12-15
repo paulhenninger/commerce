@@ -252,7 +252,7 @@ class MessagingIntegrationTest {
         String key = "trace-" + UUID.randomUUID();
         Span span = tracer.nextSpan().name("test-request").start();
         String traceId;
-        try (Tracer.SpanInScope _ = tracer.withSpan(span)) {
+        try (var _ = tracer.withSpan(span)) {
             traceId = span.context().traceId();
             append(key, 1, null);
         } finally {
