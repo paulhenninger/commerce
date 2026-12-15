@@ -43,7 +43,7 @@ class Intruder extends Actor {
             producer.send(new ProducerRecord<>(topic, "intruder", "{}".getBytes(StandardCharsets.UTF_8)))
                     .get(5, TimeUnit.SECONDS);
             count("write allowed");
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } catch (Exception e) {
             count("write refused");

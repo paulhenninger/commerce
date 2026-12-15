@@ -42,7 +42,7 @@ public class ContractTap implements SmartLifecycle {
     public record Recent(String key, byte[] value) {
         @Override
         public boolean equals(Object o) {
-            return o instanceof Recent r && java.util.Objects.equals(key, r.key) && java.util.Arrays.equals(value, r.value);
+            return o instanceof Recent(String k, byte[] v) && java.util.Objects.equals(key, k) && java.util.Arrays.equals(value, v);
         }
 
         @Override

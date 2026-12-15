@@ -143,9 +143,10 @@ public class OutboxRelay implements SmartLifecycle {
     private record Row(long id, String topic, String key, String type, byte[] payload, String traceparent) {
         @Override
         public boolean equals(Object o) {
-            return o instanceof Row r && id == r.id && java.util.Objects.equals(topic, r.topic)
-                    && java.util.Objects.equals(key, r.key) && java.util.Objects.equals(type, r.type)
-                    && java.util.Arrays.equals(payload, r.payload) && java.util.Objects.equals(traceparent, r.traceparent);
+            return o instanceof Row(long i, String to, String k, String ty, byte[] p, String tp) && id == i
+                    && java.util.Objects.equals(topic, to) && java.util.Objects.equals(key, k)
+                    && java.util.Objects.equals(type, ty) && java.util.Arrays.equals(payload, p)
+                    && java.util.Objects.equals(traceparent, tp);
         }
 
         @Override
