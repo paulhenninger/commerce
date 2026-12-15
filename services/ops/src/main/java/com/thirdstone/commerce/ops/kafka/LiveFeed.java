@@ -133,6 +133,7 @@ public class LiveFeed implements SmartLifecycle {
                 try {
                     Thread.sleep(5000);
                 } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
                     return;
                 }
             }

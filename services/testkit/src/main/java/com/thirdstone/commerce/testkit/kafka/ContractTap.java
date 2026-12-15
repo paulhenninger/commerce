@@ -40,6 +40,20 @@ public class ContractTap implements SmartLifecycle {
 
     /** A record exactly as a service wrote it. */
     public record Recent(String key, byte[] value) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Recent r && java.util.Objects.equals(key, r.key) && java.util.Arrays.equals(value, r.value);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * java.util.Objects.hashCode(key) + java.util.Arrays.hashCode(value);
+        }
+
+        @Override
+        public String toString() {
+            return "Recent[key=" + key + ", value=" + (value == null ? 0 : value.length) + " bytes]";
+        }
     }
     private volatile boolean running;
     private Thread thread;
@@ -107,6 +121,7 @@ public class ContractTap implements SmartLifecycle {
                 try {
                     Thread.sleep(5000);
                 } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
                     return;
                 }
             }
