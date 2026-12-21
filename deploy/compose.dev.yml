@@ -19,7 +19,7 @@ services:
   # http://localhost:8025. Nothing leaves the machine.
   mailpit:
     <<: *hardened
-    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     user: "65534:65534"
     networks: [mail, mail-ingress]
     ports:
@@ -147,7 +147,7 @@ services:
   # port, and the docker network is its only one.
   docker-proxy:
     <<: *hardened
-    image: nginx/nginx-unprivileged:1.31.11-alpine@sha256:0f745d7ec5cb09d75655840bbb697623f07feff3a35c5d9125c2275639c5bf55
+    image: nginx/nginx-unprivileged:1.31.11-alpine@sha256:49e1d0154e09907c0042c8ac6c48b760c3f1a36d0859bbe29be7738134d794b8
     # The socket's group: root on Docker Desktop, "docker" (a number that differs
     # from host to host) on Linux. scripts/stack.sh finds it.
     group_add: ["${DOCKER_SOCKET_GID:-0}"]
